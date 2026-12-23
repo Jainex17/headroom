@@ -1,0 +1,10 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "Headroom",
+    platforms: [.macOS(.v15)],
+    targets: [
+        .target(name: "CDiskWalk", linkerSettings: [.linkedFramework("CoreServices")]),
+    ]
+)
