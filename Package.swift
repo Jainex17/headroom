@@ -7,5 +7,6 @@ let package = Package(
     targets: [
         .target(name: "HeadroomCore", dependencies: ["CDiskWalk"]),
         .target(name: "CDiskWalk", linkerSettings: [.linkedFramework("CoreServices")]),
+        .testTarget(name: "HeadroomCoreTests", dependencies: ["HeadroomCore"]),
     ]
 )
