@@ -5,6 +5,7 @@ let package = Package(
     name: "Headroom",
     platforms: [.macOS(.v15)],
     targets: [
+        .target(name: "HeadroomCore", dependencies: ["CDiskWalk"]),
         .target(name: "CDiskWalk", linkerSettings: [.linkedFramework("CoreServices")]),
     ]
 )
