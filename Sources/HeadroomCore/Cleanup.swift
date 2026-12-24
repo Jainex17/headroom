@@ -3,6 +3,8 @@ import Foundation
 public enum CleanupSafety: String, Codable, Sendable {
     /// A tool rebuilds or downloads this again by itself.
     case rebuildable
+    /// A clean Git worktree whose work is in the main branch.
+    case finishedWorktree
     /// Installed packages and build files of a project nobody touched for a while.
     case idleProject
     /// The user should look first.
@@ -84,7 +86,7 @@ public struct CleanupItem: Codable, Identifiable, Sendable {
     /// The one button on the first screen takes these: nothing of the user's own is in them, and nothing uses them.
     public var isOneClickSafe: Bool {
         guard usedBy == nil, onlyHere.isEmpty else { return false }
-        return safety == .rebuildable
+        return safety == .rebuildable || safety == .finishedWorktree
     }
 }
 
@@ -204,7 +206,7 @@ public struct CleanupFinder: Sendable {
             }
     }
 
-    // MARK: Projects
+    // MARK: Projects and worktrees
 
     /// Folders a project can recreate, and the files that must be there to prove it.
     private static let replaceable: [(name: String, evidence: [String], kind: String, effect: String)] = [
@@ -225,9 +227,44 @@ public struct CleanupFinder: Sendable {
         for top in self.names(in: "") where !Self.notProjects.contains(top.lowercased()) {
             let root = home + "/" + top
             guard FileIdentity.read(root)?.device == volume else { continue }
-            folders += StorageScanner.findFolders(named: names, in: root, depth: 6)
+            folders += StorageScanner.findFolders(named: names + [".git"], in: root, depth: 6)
         }
-        return await idleProjects(folders, names)
+        let isRepository = { (path: String) in path.hasSuffix("/.git") }
+        return await finishedWorktrees(in: folders.filter(isRepository)) + idleProjects(folders.filter { !isRepository($0) }, names)
+    }
+
+    /// A worktree somebody just made has no work of its own yet and looks merged, so leave new ones alone.
+    private static let quietHours = 12.0
+
+    private func finishedWorktrees(in repositories: [String]) async -> [CleanupRule] {
+        let quiet = Date().addingTimeInterval(-Self.quietHours * 3600)
+        var waiting = repositories.flatMap(Worktree.all).filter { $0.path.hasPrefix(home + "/") && ($0.lastUsed ?? .now) < quiet }
+        return await withTaskGroup(of: CleanupRule?.self) { group in
+            // Git reads a whole checkout, so only three at a time.
+            for _ in 0..<min(3, waiting.count) {
+                let next = waiting.removeLast()
+                group.addTask { rule(for: next) }
+            }
+            var rules: [CleanupRule] = []
+            for await rule in group {
+                if let rule { rules.append(rule) }
+                if let next = waiting.popLast() { group.addTask { self.rule(for: next) } }
+            }
+            return rules
+        }
+    }
+
+    private func rule(for worktree: Worktree) -> CleanupRule? {
+        guard case .finished(let report) = worktree.inspect() else { return nil }
+        let repository = (worktree.repository as NSString).lastPathComponent
+        let kept = report.branch.map { "The branch \($0) stays in \(repository)." } ?? "Its commits stay in \(repository)."
+        return CleanupRule(
+            title: report.branch ?? (worktree.path as NSString).lastPathComponent,
+            effect: report.onlyHere.isEmpty ? "\"git worktree add\" makes it again." : "Has files that are not in Git.",
+            proof: "This is an extra working copy of \(repository), made for one task. \(kept)",
+            path: String(worktree.path.dropFirst(home.count + 1)), safety: .finishedWorktree, sharesFiles: true,
+            checks: ["Its work is already in \(report.base)", "No uncommitted files", "No commit or checkout for \(Int(Self.quietHours)) hours"],
+            onlyHere: report.onlyHere)
     }
 
     private func idleProjects(_ folders: [String], _ names: [String]) async -> [CleanupRule] {
@@ -263,7 +300,7 @@ public struct CleanupFinder: Sendable {
 
     /// The newest edited file or commit of each project, without the folders that tools write.
     private func lastChanges(of projects: [String], skipping names: [String]) async -> [String: Date] {
-        let files = await StorageScanner.measure(projects.map { ($0, false) }, skipping: names)
+        let files = await StorageScanner.measure(projects.map { ($0, false) }, skipping: names + [".git"])
         let commits = await StorageScanner.measure(projects.map { ($0 + "/.git/logs/HEAD", false) })
         var changes: [String: Date] = [:]
         for (index, project) in projects.enumerated() {

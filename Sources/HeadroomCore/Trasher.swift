@@ -43,6 +43,8 @@ public struct Trasher: Sendable {
             return "This item changed since the scan. Scan again first."
         }
         if let user = usage.blocker(of: request.path) { return "\(user) is using it now." }
+        // Someone may have worked in it since the list was made.
+        if let worktree = Worktree(at: request.path), case .keep(let reason) = worktree.inspect() { return reason }
         return nil
     }
 

@@ -54,7 +54,8 @@ public struct PathGuard: Sendable {
         let parts = relative.split(separator: "/").map(String.init)
         if catalogue.contains(relative) { return .allowed }
         if parts[0] == "library" { return checkLibrary(parts) }
-        if parts[0].hasPrefix(".") { return .refused("Hidden folders hold settings, keys and history. Remove it in Finder if you are sure.") }
+        // Agents keep worktrees in hidden folders such as ~/.t3. `Trasher` checks their Git state.
+        if parts[0].hasPrefix("."), Worktree(at: real) == nil { return .refused("Hidden folders hold settings, keys and history. Remove it in Finder if you are sure.") }
         if parts.count == 1, Self.standardFolders.contains(parts[0]) { return .refused("This is a standard macOS folder.") }
         if parts.contains(".git") { return .refused("This is part of a Git repository's history.") }
         if parts.contains(where: { part in Self.libraryPackages.contains(where: part.hasSuffix) }) {
