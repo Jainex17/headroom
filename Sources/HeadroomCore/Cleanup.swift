@@ -20,6 +20,8 @@ public struct CleanupRule: Sendable {
     let safety: CleanupSafety
     /// Files here are often APFS clones of files elsewhere, so only private blocks count.
     var sharesFiles = false
+    /// Commands that write here. The item is locked while one of them just started.
+    var tools: [String] = []
     /// What was looked at to call this safe, beyond open files.
     var checks: [String] = []
     /// Files that would be lost with this item.
@@ -33,26 +35,26 @@ public enum CleanupCatalogue {
     private static let again = "Downloads again when needed."
 
     public static let rules: [CleanupRule] = [
-        CleanupRule(title: "npm download cache", effect: again, proof: downloads, path: ".npm/_cacache", safety: .rebuildable),
-        CleanupRule(title: "uv download cache", effect: again, proof: downloads, path: ".cache/uv", safety: .rebuildable, sharesFiles: true),
-        CleanupRule(title: "pip download cache", effect: again, proof: downloads, path: "Library/Caches/pip", safety: .rebuildable),
-        CleanupRule(title: "Yarn download cache", effect: again, proof: downloads, path: "Library/Caches/Yarn", safety: .rebuildable),
-        CleanupRule(title: "pnpm cache", effect: again, proof: downloads, path: "Library/Caches/pnpm", safety: .rebuildable, sharesFiles: true),
-        CleanupRule(title: "Homebrew downloads", effect: "Your installed tools stay.", proof: downloads, path: "Library/Caches/Homebrew", safety: .rebuildable),
-        CleanupRule(title: "Node build headers", effect: again, proof: downloads, path: "Library/Caches/node-gyp", safety: .rebuildable),
+        CleanupRule(title: "npm download cache", effect: again, proof: downloads, path: ".npm/_cacache", safety: .rebuildable, tools: ["npm", "npx"]),
+        CleanupRule(title: "uv download cache", effect: again, proof: downloads, path: ".cache/uv", safety: .rebuildable, sharesFiles: true, tools: ["uv", "uvx"]),
+        CleanupRule(title: "pip download cache", effect: again, proof: downloads, path: "Library/Caches/pip", safety: .rebuildable, tools: ["pip", "pip3"]),
+        CleanupRule(title: "Yarn download cache", effect: again, proof: downloads, path: "Library/Caches/Yarn", safety: .rebuildable, tools: ["yarn"]),
+        CleanupRule(title: "pnpm cache", effect: again, proof: downloads, path: "Library/Caches/pnpm", safety: .rebuildable, sharesFiles: true, tools: ["pnpm"]),
+        CleanupRule(title: "Homebrew downloads", effect: "Your installed tools stay.", proof: downloads, path: "Library/Caches/Homebrew", safety: .rebuildable, tools: ["brew"]),
+        CleanupRule(title: "Node build headers", effect: again, proof: downloads, path: "Library/Caches/node-gyp", safety: .rebuildable, tools: ["node-gyp"]),
         CleanupRule(title: "DotSlash tools", effect: again, proof: downloads, path: "Library/Caches/dotslash", safety: .rebuildable),
-        CleanupRule(title: "Cargo download cache", effect: again, proof: downloads, path: ".cargo/registry/cache", safety: .rebuildable),
+        CleanupRule(title: "Cargo download cache", effect: again, proof: downloads, path: ".cargo/registry/cache", safety: .rebuildable, tools: ["cargo"]),
         CleanupRule(title: "T3 Code update files", effect: again, proof: "These are installers for T3 Code updates. Your threads are in ~/.t3 and stay.", path: "Library/Caches/t3code-updater", safety: .rebuildable),
         CleanupRule(title: "Chrome cache", effect: "Sites load slower once.", proof: browser, path: "Library/Caches/Google", safety: .rebuildable),
         CleanupRule(title: "Helium cache", effect: "Sites load slower once.", proof: browser, path: "Library/Caches/net.imput.helium", safety: .rebuildable),
-        CleanupRule(title: "Go build cache", effect: "The next Go build is slower.", proof: builds, path: "Library/Caches/go-build", safety: .rebuildable),
-        CleanupRule(title: "Gradle cache", effect: "The next Android build is slow.", proof: "It holds downloaded libraries and build results. Your code stays.", path: ".gradle/caches", safety: .rebuildable),
+        CleanupRule(title: "Go build cache", effect: "The next Go build is slower.", proof: builds, path: "Library/Caches/go-build", safety: .rebuildable, tools: ["go"]),
+        CleanupRule(title: "Gradle cache", effect: "The next Android build is slow.", proof: "It holds downloaded libraries and build results. Your code stays.", path: ".gradle/caches", safety: .rebuildable, tools: ["gradle"]),
         CleanupRule(title: "Xcode build files", effect: "The next Xcode build is slower.", proof: builds, path: "Library/Developer/Xcode/DerivedData", safety: .rebuildable),
         CleanupRule(title: "Electron downloads", effect: again, proof: downloads, path: "Library/Caches/electron", safety: .rebuildable),
         CleanupRule(title: "Editor type downloads", effect: again, proof: downloads, path: "Library/Caches/typescript", safety: .rebuildable),
-        CleanupRule(title: "Bun compile cache", effect: "Bun makes it again.", proof: builds, path: "Library/Caches/bun", safety: .rebuildable),
+        CleanupRule(title: "Bun compile cache", effect: "Bun makes it again.", proof: builds, path: "Library/Caches/bun", safety: .rebuildable, tools: ["bun", "bunx"]),
         CleanupRule(title: "Chrome update installer", effect: again, proof: "This is a copy of an installer that Chrome's updater downloaded. Chrome itself stays.", path: "Library/Application Support/Google/GoogleUpdater/crx_cache", safety: .rebuildable),
-        CleanupRule(title: "Bun download cache", effect: "Frees little, and installs then need more.", proof: downloads + " Your projects share most of these files, so new installs take more space after you remove it.", path: ".bun/install/cache", safety: .review, sharesFiles: true),
+        CleanupRule(title: "Bun download cache", effect: "Frees little, and installs then need more.", proof: downloads + " Your projects share most of these files, so new installs take more space after you remove it.", path: ".bun/install/cache", safety: .review, sharesFiles: true, tools: ["bun", "bunx"]),
         CleanupRule(title: "npx tools", effect: "MCP servers download again.", proof: downloads + " Running MCP servers work from this folder, so quit them first.", path: ".npm/_npx", safety: .review),
         CleanupRule(title: "Playwright browsers", effect: "Tests need \"playwright install\".", proof: downloads + " Browser tests fail until you install the browsers again.", path: "Library/Caches/ms-playwright", safety: .review),
         CleanupRule(title: "Puppeteer browsers", effect: "Scripts need them installed again.", proof: downloads, path: ".cache/puppeteer", safety: .review),
@@ -154,10 +156,11 @@ public struct CleanupFinder: Sendable {
             let rule = item.rule
             let folder = (item.path as NSString).lastPathComponent
             let owner = rule.path.hasPrefix("Library/Caches/") ? running.first { $0.owns(cacheFolder: folder) }?.name : nil
-            let user = owner ?? usage.user(of: item.path)
+            let user = owner ?? usage.blocker(of: item.path)
             var checks = rule.checks
             if user == nil {
                 checks.append("No program of yours has it open")
+                if let tool = rule.tools.first { checks.append("\(tool) did not start in the last 5 minutes") }
             }
             return CleanupItem(
                 title: rule.title, effect: rule.effect, proof: rule.proof, path: item.path, safety: rule.safety,

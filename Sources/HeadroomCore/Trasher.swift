@@ -42,7 +42,7 @@ public struct Trasher: Sendable {
         guard FileIdentity.read(request.path) == request.identity else {
             return "This item changed since the scan. Scan again first."
         }
-        if let user = usage.user(of: request.path) { return "\(user) is using it now." }
+        if let user = usage.blocker(of: request.path) { return "\(user) is using it now." }
         return nil
     }
 

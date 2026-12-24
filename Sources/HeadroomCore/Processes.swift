@@ -171,6 +171,13 @@ enum ProcessTable {
         return result == 0 ? info : nil
     }
 
+    static func startDate(_ pid: pid_t) -> Date? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec))
+    }
+
     static func path(_ pid: pid_t) -> String {
         var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
@@ -238,14 +245,20 @@ enum ProcessTable {
 /// Answers "is anything using this folder right now?" before a delete.
 public struct PathUsage: Sendable {
     private let users: [(name: String, paths: [String])]
+    /// Commands that started in the last five minutes, such as "npm".
+    private let recentCommands: Set<String>
 
     public static func read() -> PathUsage {
         var users: [(name: String, paths: [String])] = []
+        var recentCommands: Set<String> = []
         for pid in ProcessTable.pids() where pid != getpid() && ProcessTable.isMine(pid) {
             let path = ProcessTable.path(pid)
             // Finder and Spotlight helpers open folders just to show them.
             if ProcessRules.isSystem(path: path) { continue }
             let arguments = ProcessTable.arguments(pid)
+            if let start = ProcessTable.startDate(pid), Date().timeIntervalSince(start) < 300 {
+                recentCommands.formUnion(commands(path: path, arguments: arguments))
+            }
             var paths = [path] + ProcessTable.openFiles(pid)
             if let folder = ProcessTable.workingFolder(pid) { paths.append(folder) }
             for argument in arguments {
@@ -256,7 +269,21 @@ public struct PathUsage: Sendable {
             let name = bundle.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
             users.append((name ?? ProcessRules.toolName(path: path, arguments: arguments), paths))
         }
-        return PathUsage(users: users)
+        return PathUsage(users: users, recentCommands: recentCommands)
+    }
+
+    /// npm runs as "node .../npm" and then renames itself "npm install x". Homebrew runs as "bash ... brew.sh".
+    static func commands(path: String, arguments: [String]) -> Set<String> {
+        let title = arguments.first?.split(separator: " ").first.map(String.init)
+        let names = [path] + (title.map { [$0] } ?? []) + arguments.prefix(6)
+        return Set(names.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension })
+    }
+
+    /// Who makes it unsafe to move this now: a program that has it open, or a tool that may be filling it.
+    public func blocker(of path: String) -> String? {
+        if let user = user(of: path) { return user }
+        let rule = CleanupCatalogue.rules.first { path.hasSuffix("/" + $0.path) }
+        return rule?.tools.first(where: recentCommands.contains)
     }
 
     public func user(of folder: String) -> String? {
