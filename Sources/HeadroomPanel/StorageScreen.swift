@@ -46,7 +46,7 @@ struct StorageScreen: View {
                             plain("macOS and other", scan.skipped.isEmpty ? "System files" : "System files and private folders", model.uncounted, "apple.logo")
                         }
                         .card()
-                        if !scan.skipped.isEmpty { accessHint }
+                        if !model.hasFullDiskAccess { accessHint }
                     }
                 }
                 .padding(.horizontal, 14)

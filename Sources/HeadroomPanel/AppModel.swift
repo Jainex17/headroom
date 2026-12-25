@@ -217,8 +217,10 @@ final class AppModel {
         }
     }
 
-    /// Never starts a full scan by itself, because that is a burst of heavy work.
+    /// Starts a full scan by itself only once, after the user allowed the private folders.
+    /// Otherwise it stays quick, because a full scan is a burst of heavy work.
     private func refreshOldScan() {
+        if hasFullDiskAccess, scan?.skipped.isEmpty == false { return startScan() }
         if let scan, Date().timeIntervalSince(scan.date) > 60 { startScan(.quick) }
     }
 
@@ -463,7 +465,7 @@ final class AppModel {
     static let privateFolders = [
         "Desktop", "Documents", "Downloads", "Pictures", "Music", "Movies", ".Trash",
         "Library/Containers", "Library/Group Containers", "Library/Mobile Documents", "Library/CloudStorage",
-        "Library/Calendars", "Library/Reminders", "Library/Application Support/AddressBook",
+        "Library/Calendars", "Library/Reminders", "Library/Photos", "Library/Application Support/AddressBook",
     ]
 
     private static func readFullDiskAccess() -> Bool {
