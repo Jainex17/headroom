@@ -26,9 +26,9 @@ struct PanelView: View {
         .overlay { if let request = model.confirmation { confirm(request) } }
     }
 
-    /// How much of the panel's color lies over the blur. Enough for text to stay readable on any wallpaper.
+    /// How much of the panel's color lies over the glass. Enough for text to stay readable on any wallpaper.
     private static var tint: Double {
-        0.9
+        if #available(macOS 26, *) { 0.64 } else { 0.9 }
     }
 
     /// Floats over the top, so nothing below it moves.

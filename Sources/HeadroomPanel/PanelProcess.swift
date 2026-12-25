@@ -42,13 +42,19 @@ final class PanelProcess: NSObject, NSApplicationDelegate {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let content = NSHostingView(rootView: PanelView(model: model))
         content.autoresizingMask = [.width, .height]
-        let background = NSVisualEffectView()
-        background.material = .popover
-        background.state = .active
-        background.wantsLayer = true
-        background.layer?.cornerRadius = Self.cornerRadius
-        background.layer?.masksToBounds = true
-        background.addSubview(content)
+        let background: NSView
+        if #available(macOS 26, *) {
+            let glass = NSGlassEffectView()
+            glass.cornerRadius = Self.cornerRadius
+            glass.contentView = content
+            background = glass
+        } else {
+            let blur = NSVisualEffectView()
+            blur.material = .popover
+            blur.state = .active
+            blur.addSubview(content)
+            background = blur
+        }
         window.contentView = background
         content.frame = background.bounds
         window.hasShadow = true

@@ -11,9 +11,15 @@ extension View {
 }
 
 extension View {
-    /// The fill behind controls and messages.
-    func glass(_ shape: some Shape, tint: Color? = nil, fallback: Color = .card) -> some View {
-        background(tint ?? fallback, in: shape)
+    /// Apple's Liquid Glass for controls and messages. Lists stay solid, so their text is easy to read.
+    /// Before macOS 26 it is a plain fill.
+    @ViewBuilder func glass(_ shape: some Shape, tint: Color? = nil, fallback: Color = .card) -> some View {
+        if #available(macOS 26, *) {
+            // Glass drops its own tint while another app is in front, so the color lies on top of it.
+            background(tint ?? .clear, in: shape).glassEffect(.regular, in: shape)
+        } else {
+            background(tint ?? fallback, in: shape)
+        }
     }
 }
 
