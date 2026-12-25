@@ -16,6 +16,10 @@ enum Format {
         return (bytes >> 20).formatted() + " MB"
     }
 
+    static func percent(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...(value < 9.95 ? 1 : 0)))) + "%"
+    }
+
     /// "today", "3 days ago", then "28 Nov", with the year once it is not this year.
     static func day(_ date: Date) -> String {
         let calendar = Calendar.current

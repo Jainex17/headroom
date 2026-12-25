@@ -5,6 +5,7 @@ import ServiceManagement
 
 enum Screen: String {
     case memory = "Memory"
+    case cpu = "CPU"
     case storage = "Storage"
     case cleanup = "Clean up"
     case settings = "Settings"
@@ -29,7 +30,7 @@ final class AppModel {
         didSet {
             guard screen != oldValue else { return }
             if screen != .settings { UserDefaults.standard.set(screen.rawValue, forKey: "tab") }
-            panelChanged()
+            tabChanged()
         }
     }
     /// Groups of rows the user opened.
@@ -45,6 +46,9 @@ final class AppModel {
     private(set) var disk: DiskSnapshot?
 
     private(set) var groups: [ProcessGroup] = []
+    /// Percent of the whole Mac. Nil until two samples were taken, because it is a difference.
+    private(set) var cpu: Double?
+    private(set) var isHot = false
     /// While the pointer is over the list, rows keep their place so a click hits the right one.
     var holdOrder = false
     private var quitRequests: [String: Date] = [:]
@@ -62,7 +66,7 @@ final class AppModel {
 
     private(set) var busy: String?
     private(set) var hasFullDiskAccess = AppModel.readFullDiskAccess()
-    private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
+    private(set) var opensAtLogin = false
 
     /// Opens the panel again when an answer is needed after it closed.
     @ObservationIgnored var showPanel: (() -> Void)?
@@ -76,7 +80,9 @@ final class AppModel {
     @ObservationIgnored private let pathGuard = PathGuard()
 
     private nonisolated static let support = URL.applicationSupportDirectory.appending(path: "Headroom")
-    private nonisolated static let scanFile = support.appending(path: "scan.json")
+    private nonisolated static let scanFile = support.appending(path: "scan")
+    /// Written by earlier versions.
+    private nonisolated static let oldScanFile = support.appending(path: "scan.json")
     private nonisolated static let indexFile = support.appending(path: "index")
     private nonisolated static let cleanupFile = support.appending(path: "cleanup.json")
     private nonisolated static let trashLog = support.appending(path: "trash-log.tsv")
@@ -106,57 +112,115 @@ final class AppModel {
     private func panelChanged() {
         sampling?.cancel()
         sampling = nil
-        // The rows under the pointer are gone, and they do not always report that it left.
-        holdOrder = false
         guard panelVisible else {
+            holdOrder = false
             confirmation = nil
             return
         }
-        refreshStats()
+        measure()
+        tabChanged()
+    }
+
+    /// Must stay quick, because the tab appears only after it. Slow questions to macOS run in the background.
+    private func tabChanged() {
+        guard panelVisible else { return }
+        // The rows under the pointer are gone, and they do not always report that it left.
+        holdOrder = false
+        // The numbers are at most two seconds old, so the new tab shows them right away.
+        groups = ProcessRules.sort(groups, by: order)
         hasFullDiskAccess = Self.readFullDiskAccess()
-        opensAtLogin = SMAppService.mainApp.status == .enabled
+        Task { await refreshDisk() }
+        Task {
+            let on = await Task.detached { SMAppService.mainApp.status == .enabled }.value
+            if on != opensAtLogin { opensAtLogin = on }
+        }
         switch screen {
-        case .memory:
-            sampling = Task { [weak self] in
-                while !Task.isCancelled {
-                    self?.refreshMemory()
-                    await self?.refreshProcesses()
-                    try? await Task.sleep(for: .seconds(2))
-                }
-            }
+        case .memory, .cpu, .settings: break
         case .storage:
             if scan == nil { loadScan() } else { refreshOldScan() }
         case .cleanup:
             openCleanup()
-        case .settings: break
         }
     }
 
+    #if DEBUG
+    /// Replaces the real numbers for the pictures in the README.
+    func showExample() {
+        isExample = true
+        memory = Example.memory
+        disk = Example.disk
+        cpu = Example.cpu
+        isHot = false
+        scan = Example.scan
+        groups = ProcessRules.sort(Example.groups, by: order)
+    }
+    @ObservationIgnored private var isExample = false
+    #else
+    private let isExample = false
+    #endif
+
     // MARK: Memory and disk numbers
 
-    private func refreshStats() {
-        refreshMemory()
-        if let value = DiskSnapshot.read(), value != disk { disk = value }
+    private var order: ProcessOrder { screen == .cpu ? .cpu : .memory }
+
+    private func refreshDisk() async {
+        let value = await Task.detached { DiskSnapshot.read() }.value
+        if let value, value != disk, !isExample { disk = value }
     }
 
     private func refreshMemory() {
-        if let value = MemorySnapshot.read(), value != memory { memory = value }
+        if !isExample, let value = MemorySnapshot.read(), value != memory { memory = value }
+    }
+
+    private func show(load: Double?) {
+        if let load { cpu = load }
+        let hot = [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)
+        if hot != isHot { isHot = hot }
+    }
+
+    /// CPU use is a difference between two samples. The first one is taken while the window is being made,
+    /// so the numbers are there when it appears.
+    func warmUp() { Task { [sampler] in _ = await sampler.sample() } }
+
+    /// Runs on every tab, so each tab has fresh numbers when it opens.
+    private func measure() {
+        sampling = Task { [weak self] in
+            var pause = 500
+            while !Task.isCancelled, let self {
+                self.refreshMemory()
+                await self.refreshProcesses()
+                try? await Task.sleep(for: .milliseconds(pause))
+                pause = 2000
+            }
+        }
     }
 
     // MARK: Processes
 
     func refreshProcesses() async {
-        let fresh = await sampler.sample()
+        let sample = await sampler.sample()
+        guard !isExample else { return }
+        let fresh = ProcessRules.sort(sample.groups, by: order)
         if holdOrder, !groups.isEmpty {
-            let place = Dictionary(uniqueKeysWithValues: groups.enumerated().map { ($1.id, $0) })
-            groups = fresh.enumerated().sorted {
-                (place[$0.element.id] ?? .max, $0.offset) < (place[$1.element.id] ?? .max, $1.offset)
-            }.map(\.element)
+            let old = Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0.items) })
+            groups = Self.keepOrder(fresh, of: groups).map { group in
+                var group = group
+                if let items = old[group.id] { group.items = Self.keepOrder(group.items, of: items) }
+                return group
+            }
         } else {
             groups = fresh
         }
+        show(load: sample.cpu)
         // Forget old requests, for example when the user kept the app open to save work.
         quitRequests = quitRequests.filter { Date().timeIntervalSince($0.value) < 30 }
+    }
+
+    private static func keepOrder<Item: Identifiable>(_ fresh: [Item], of old: [Item]) -> [Item] {
+        let place = Dictionary(uniqueKeysWithValues: old.enumerated().map { ($1.id, $0) })
+        return fresh.enumerated().sorted {
+            (place[$0.element.id] ?? .max, $0.offset) < (place[$1.element.id] ?? .max, $1.offset)
+        }.map(\.element)
     }
 
     enum QuitState { case idle, waiting, stuck }
@@ -228,7 +292,10 @@ final class AppModel {
         await Task.detached {
             // Decoding needs far more memory than the result, so give that back right away.
             defer { malloc_zone_pressure_relief(nil, 0) }
-            return (try? Data(contentsOf: scanFile)).flatMap { try? JSONDecoder().decode(ScanResult.self, from: $0) }
+            if let data = try? Data(contentsOf: scanFile, options: .mappedIfSafe) { return ScanFile.decode(data) }
+            guard let data = try? Data(contentsOf: oldScanFile), let scan = try? JSONDecoder().decode(ScanResult.self, from: data) else { return nil }
+            write(scan)
+            return scan
         }.value
     }
 
@@ -265,9 +332,14 @@ final class AppModel {
     private func saveScan() {
         guard let scan else { return }
         Task.detached(priority: .utility) {
-            try? FileManager.default.createDirectory(at: Self.support, withIntermediateDirectories: true)
-            try? JSONEncoder().encode(scan).write(to: Self.scanFile, options: .atomic)
+            Self.write(scan)
         }
+    }
+
+    private nonisolated static func write(_ scan: ScanResult) {
+        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        guard (try? ScanFile.encode(scan).write(to: scanFile, options: .atomic)) != nil else { return }
+        try? FileManager.default.removeItem(at: oldScanFile)
     }
 
     /// Nil when the item may be moved to the Trash, otherwise the reason it may not.
@@ -397,7 +469,7 @@ final class AppModel {
                 saveScan()
             }
             busy = nil
-            refreshStats()
+            await refreshDisk()
 
             var text: [String] = []
             if !outcome.moved.isEmpty {
@@ -443,7 +515,7 @@ final class AppModel {
                 let before = DiskSnapshot.read()?.available ?? 0
                 try await FinderTrash.empty()
                 hasTrashed = false
-                refreshStats()
+                await refreshDisk()
                 let after = disk?.available ?? 0
                 notice = Notice(text: after > before ? "Trash emptied. \(Format.disk(after - before)) more is free." : "Trash emptied.")
             } catch { notice = Self.trashNotice(error) }

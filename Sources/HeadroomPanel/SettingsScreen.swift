@@ -8,14 +8,13 @@ struct SettingsScreen: View {
         VStack(spacing: 14) {
             VStack(spacing: 0) {
                 Row(title: "Open at login") {
-                    IconTile(symbol: "power", color: .olive)
+                    IconTile(symbol: "power")
                 } trailing: { _ in
                     Toggle("Open at login", isOn: Binding { model.opensAtLogin } set: { model.setOpensAtLogin($0) })
                         .toggleStyle(.switch).controlSize(.mini).labelsHidden()
                 }
-                RowLine()
                 Row(title: "Full Disk Access", subtitle: model.hasFullDiskAccess ? nil : "Lets Headroom see private folders") {
-                    IconTile(symbol: "hand.raised", color: .terracotta)
+                    IconTile(symbol: "hand.raised")
                 } trailing: { _ in
                     if model.hasFullDiskAccess { Text("On") } else { Button("Allow...") { model.openFullDiskAccessSettings() }.buttonStyle(SmallStyle()) }
                 }
@@ -25,9 +24,8 @@ struct SettingsScreen: View {
                 Row(title: "Scan all files again", subtitle: "Takes about 15 seconds", action: {
                     model.screen = .storage
                     model.startScan(.full)
-                }) { IconTile(symbol: "arrow.clockwise", color: .wine) } trailing: { _ in Chevron() }
-                RowLine()
-                Row(title: "Empty Trash...", action: { model.askToEmptyTrash() }) { IconTile(symbol: "trash", color: .stone) } trailing: { _ in EmptyView() }
+                }) { IconTile(symbol: "arrow.clockwise") } trailing: { _ in Chevron() }
+                Row(title: "Empty Trash...", action: { model.askToEmptyTrash() }) { IconTile(symbol: "trash") } trailing: { _ in EmptyView() }
             }
             .card()
             Spacer()
@@ -39,6 +37,6 @@ struct SettingsScreen: View {
             .buttonStyle(PillStyle(filled: false))
         }
         .padding(.horizontal, 14)
-        .padding(.bottom, 12)
+        .padding(.vertical, 14)
     }
 }

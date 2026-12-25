@@ -6,7 +6,7 @@ import SwiftUI
 
 extension View {
     func card() -> some View {
-        frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 12))
+        frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 18))
     }
 }
 
@@ -41,39 +41,29 @@ struct SectionTitle: View {
     }
 }
 
-/// A group of rows with thin lines between them.
+/// A group of rows. With one line of text per row they need no lines between them.
 struct Rows<Item: Identifiable, Content: View>: View {
     let items: [Item]
-    let inset: CGFloat
     @ViewBuilder let row: (Item) -> Content
 
-    init(_ items: [Item], inset: CGFloat = 46, @ViewBuilder row: @escaping (Item) -> Content) {
+    init(_ items: [Item], @ViewBuilder row: @escaping (Item) -> Content) {
         self.items = items
-        self.inset = inset
         self.row = row
     }
 
     var body: some View {
         LazyVStack(spacing: 0) {
-            ForEach(items) { item in
-                VStack(spacing: 0) {
-                    if item.id != items.first?.id { RowLine(inset: inset) }
-                    row(item)
-                }
-            }
+            ForEach(items) { item in VStack(spacing: 0) { row(item) } }
         }
     }
-}
-
-struct RowLine: View {
-    var inset: CGFloat = 46
-    var body: some View { Color.line.frame(height: 1).padding(.leading, inset).padding(.trailing, 10) }
 }
 
 struct Row<Icon: View, Trailing: View>: View {
     let title: String
     var subtitle: String?
     var warns = false
+    /// Puts the subtitle next to the title.
+    var inline = false
     var action: (() -> Void)?
     @ViewBuilder let icon: Icon
     /// Gets true while the pointer is over the row.
@@ -83,18 +73,19 @@ struct Row<Icon: View, Trailing: View>: View {
     var body: some View {
         HStack(spacing: 10) {
             icon.frame(minWidth: 26, minHeight: 26)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).lineLimit(1).truncationMode(.middle)
+            let layout = inline ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 7)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+            layout {
+                Text(title).lineLimit(1).truncationMode(.middle).layoutPriority(1)
                 if let subtitle {
-                    Text(subtitle).font(.system(size: 11)).foregroundStyle(warns ? AnyShapeStyle(Color.warning) : AnyShapeStyle(Color.softInk)).lineLimit(1)
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(warns ? Color.warning : .softInk).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
             trailing(hovering).foregroundStyle(Color.softInk).monospacedDigit().layoutPriority(1)
         }
-        .padding(.horizontal, 10)
-        .frame(minHeight: 44)
-        .background(.primary.opacity(hovering && action != nil ? 0.05 : 0), in: .rect(cornerRadius: 12))
+        .padding(.horizontal, 12)
+        .frame(minHeight: inline ? 40 : 44)
+        .background(.primary.opacity(hovering && action != nil ? 0.05 : 0), in: .rect(cornerRadius: 14))
         .contentShape(.rect)
         .onHover { hovering = $0 }
         .onTapGesture { action?() }
@@ -112,106 +103,60 @@ struct Chevron: View {
     }
 }
 
+/// A symbol where there is no app icon. Gray, so the icons of real apps are easy to spot.
 struct IconTile: View {
     let symbol: String
-    let color: Color
-    private let size: CGFloat = 26
-
-    init(symbol: String, color: Color) {
-        self.symbol = symbol
-        self.color = color
-    }
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.5, weight: .medium))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(color.gradient, in: .rect(cornerRadius: size * 0.27))
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Color.ink.opacity(0.85))
+            .frame(width: 24, height: 24)
+            .background(Color.tile, in: .rect(cornerRadius: 6.5))
     }
 }
 
-struct Ring: View {
-    let fraction: Double
-    let color: Color
-    let symbol: String
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(.primary.opacity(0.12), lineWidth: 5)
-            Circle().trim(from: 0, to: min(1, max(0.02, fraction)))
-                .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
-            Image(systemName: symbol).font(.system(size: 14, weight: .medium))
-        }
-        .frame(width: 40, height: 40)
-        .accessibilityHidden(true)
-    }
-}
-
-/// The tabs share the full width with the settings button.
+/// Between the numbers and the list. The tabs share the full width with the settings button.
 struct TabBar: View {
     let model: AppModel
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                ForEach([Screen.memory, .storage, .cleanup], id: \.self) { screen in
+            HStack(spacing: 0) {
+                ForEach([Screen.memory, .cpu, .storage, .cleanup], id: \.self) { screen in
                     let on = model.screen == screen
                     Button { model.screen = screen } label: {
                         Text(screen.rawValue)
-                            .fontWeight(on ? .semibold : .medium)
-                            .foregroundStyle(on ? AnyShapeStyle(Color.accent) : AnyShapeStyle(Color.softInk))
+                            .fontWeight(.medium)
+                            .foregroundStyle(on ? Color.ink : .softInk)
                             .frame(maxWidth: .infinity, minHeight: 26)
-                            .background(Color.accent.opacity(on ? 0.16 : 0), in: .capsule)
-                            .contentShape(.capsule)
+                            .background { if on { selection(.rect(cornerRadius: 7)) } }
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .padding(3)
-            .glass(.capsule)
+            .padding(2)
+            .background(Color.card, in: .rect(cornerRadius: 9))
             let on = model.screen == .settings
             Button { model.screen = .settings } label: {
-                Image(systemName: "gearshape").font(.system(size: 14, weight: .medium)).foregroundStyle(on ? AnyShapeStyle(Color.accent) : AnyShapeStyle(Color.softInk))
-                    .frame(width: 32, height: 32)
-                    .background(Color.accent.opacity(on ? 0.16 : 0), in: .circle)
-                    .glass(.circle)
+                Image(systemName: "gearshape").font(.system(size: 14, weight: .medium)).foregroundStyle(on ? Color.ink : .softInk)
+                    .frame(width: 30, height: 30)
+                    .background { if on { selection(.circle) } }
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
             .help("Settings")
             .accessibilityLabel("Settings")
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 14)
+        .padding(.top, 12)
     }
-}
 
-/// The top of every tab: a ring, one large number and one plain sentence.
-struct Summary<Trailing: View>: View {
-    let ring: Ring
-    let value: String
-    let caption: String
-    let status: String
-    @ViewBuilder let trailing: Trailing
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ring
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(value).font(.system(size: 20, weight: .bold)).monospacedDigit()
-                    Text(caption).foregroundStyle(Color.softInk)
-                }
-                Text(status).font(.system(size: 11)).foregroundStyle(Color.softInk).lineLimit(1)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            trailing
-        }
-        .padding(12)
-        .card()
+    private func selection(_ shape: some Shape) -> some View {
+        shape.fill(Color.selection).shadow(color: .black.opacity(0.18), radius: 1, y: 1)
     }
 }
 

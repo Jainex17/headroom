@@ -19,6 +19,7 @@ final class PanelProcess: NSObject, NSApplicationDelegate {
     init(anchor: NSPoint) {
         self.anchor = anchor
         super.init()
+        model.warmUp()
     }
 
     private final class Window: NSPanel {
@@ -95,6 +96,12 @@ final class PanelProcess: NSObject, NSApplicationDelegate {
 
     #if DEBUG
     var frame: NSRect { window?.frame ?? .zero }
+    /// Lays out and draws right now, to measure how long that takes.
+    func draw() {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        window?.displayIfNeeded()
+        CATransaction.flush()
+    }
     func setAppearance(_ name: NSAppearance.Name) { window?.appearance = NSAppearance(named: name) }
     #endif
 

@@ -6,13 +6,18 @@ struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Overview(model: model)
             TabBar(model: model)
-            switch model.screen {
-            case .memory: MemoryScreen(model: model)
-            case .storage: StorageScreen(model: model)
-            case .cleanup: CleanupScreen(model: model)
-            case .settings: SettingsScreen(model: model)
+            VStack(spacing: 0) {
+                switch model.screen {
+                case .memory: MemoryScreen(model: model)
+                case .cpu: ProcessorScreen(model: model)
+                case .storage: StorageScreen(model: model)
+                case .cleanup: CleanupScreen(model: model)
+                case .settings: SettingsScreen(model: model)
+                }
             }
+            .frame(maxHeight: .infinity, alignment: .top)
         }
         .font(.system(size: 13))
         .scrollBounceBehavior(.basedOnSize)

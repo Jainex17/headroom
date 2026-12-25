@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import HeadroomCore
+import ServiceManagement
 import SwiftUI
 
 /// `HEADROOM_SNAPSHOTS=<folder> .build/debug/HeadroomPanel --panel 900 900` saves a picture of every screen, then quits.
@@ -15,7 +16,7 @@ enum DebugSnapshots {
         let part = ProcessInfo.processInfo.environment["HEADROOM_PART"]
         setvbuf(stdout, nil, _IONBF, 0)
         Task {
-            if part == "timing" { return await timing() }
+            if part == "timing" { return await timing(panel) }
             if part == "compare" { return await compare() }
             if part == "memory" { return await memory(panel) }
             try? await Task.sleep(for: .seconds(1))
@@ -55,6 +56,33 @@ enum DebugSnapshots {
             if let group = model.groups.first(where: \.canQuit) { model.askToQuit(group, force: false) }
             await save("confirm")
             model.confirmation = nil
+            model.screen = .cpu
+            await save("cpu-measuring")
+            await wait { model.cpu != nil }
+            try? await Task.sleep(for: .seconds(2))
+            await save("cpu")
+            print("cpu total", model.cpu ?? -1, "sum of rows", model.groups.reduce(0) { $0 + $1.cpu })
+            if let group = model.groups.first(where: { $0.items.count > 1 }) { model.toggleGroup(group.id) }
+            await save("cpu-open")
+            window.appearance = NSAppearance(named: .aqua)
+            await save("cpu-light")
+            window.appearance = NSAppearance(named: .darkAqua)
+            if part == "cpu" {
+                model.screen = .storage
+                await wait { model.scan != nil && model.scanProgress == nil }
+                await save("storage")
+                model.openFolders = [NSHomeDirectory()]
+                await save("folder")
+                model.screen = .cleanup
+                await wait { model.cleanupItems != nil && !model.findingCleanup }
+                await save("cleanup")
+                window.appearance = NSAppearance(named: .aqua)
+                await save("cleanup-light")
+                window.appearance = NSAppearance(named: .darkAqua)
+                model.screen = .settings
+                await save("settings")
+                return NSApplication.shared.terminate(nil)
+            }
             model.screen = .storage
             await wait { model.scan != nil && model.scanProgress == nil }
             await save("storage")
@@ -119,21 +147,26 @@ enum DebugSnapshots {
             backdrop.contentView = NSHostingView(rootView: LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
             backdrop.orderFrontRegardless()
         }
-        gradient([Color(red: 0.86, green: 0.55, blue: 0.38), Color(red: 0.45, green: 0.22, blue: 0.2), Color(red: 0.2, green: 0.13, blue: 0.16)])
-        model.screen = .cleanup
-        for _ in 0..<60 where model.cleanupItems == nil || model.findingCleanup { await pause(0.5) }
-        await save("clean-up")
-        if let item = model.cleanupItems?.first(where: { $0.safety == .finishedWorktree && $0.usedBy == nil }) { model.toggleGroup(item.path) }
-        await save("details")
-        if let item = model.cleanupItems?.first(where: { $0.safety == .finishedWorktree && $0.usedBy == nil }) { model.toggleGroup(item.path) }
-        model.screen = .storage
-        for _ in 0..<120 where model.scan == nil || model.scanProgress != nil { await pause(0.5) }
-        await save("storage")
-        panel.setAppearance(.aqua)
-        gradient([Color(red: 0.98, green: 0.86, blue: 0.74), Color(red: 0.9, green: 0.66, blue: 0.5)])
-        model.screen = .cleanup
-        await save("light")
-        if ProcessInfo.processInfo.environment["HEADROOM_README"] != nil { return NSApplication.shared.terminate(nil) }
+        if ProcessInfo.processInfo.environment["HEADROOM_README"] != nil {
+            gradient([Color(red: 0.80, green: 0.52, blue: 0.38), Color(red: 0.42, green: 0.29, blue: 0.30), Color(red: 0.16, green: 0.15, blue: 0.19)])
+            model.showExample()
+            model.screen = .memory
+            await save("memory")
+            model.screen = .cpu
+            await save("cpu")
+            model.screen = .storage
+            await save("storage")
+            model.screen = .cleanup
+            for _ in 0..<60 where model.cleanupItems == nil || model.findingCleanup { await pause(0.5) }
+            await save("clean-up")
+            if let item = model.cleanupItems?.first(where: { $0.safety == .finishedWorktree && $0.usedBy == nil }) { model.toggleGroup(item.path) }
+            await save("details")
+            panel.setAppearance(.aqua)
+            gradient([Color(red: 0.97, green: 0.86, blue: 0.76), Color(red: 0.88, green: 0.70, blue: 0.58)])
+            model.screen = .memory
+            await save("light")
+            return NSApplication.shared.terminate(nil)
+        }
         panel.setAppearance(.darkAqua)
         show([.indigo, .black, .teal, .gray])
         model.screen = .cleanup
@@ -198,7 +231,7 @@ enum DebugSnapshots {
     }
 
     /// Prints how long each step behind a click takes.
-    private static func timing() async {
+    private static func timing(_ panel: PanelProcess) async {
         func time(_ name: String, _ work: () async -> Void) async {
             let start = DispatchTime.now().uptimeNanoseconds
             await work()
@@ -211,6 +244,35 @@ enum DebugSnapshots {
         sysctl(&name, 4, &info, &size, nil, 0)
         started = info.kp_proc.p_starttime
         print("process start to panel shown", Int((Date().timeIntervalSince1970 - Double(started.tv_sec) - Double(started.tv_usec) / 1e6) * 1000), "ms")
+        while panel.model.cpu == nil { try? await Task.sleep(for: .milliseconds(1)) }
+        print("process start to CPU numbers", Int((Date().timeIntervalSince1970 - Double(started.tv_sec) - Double(started.tv_usec) / 1e6) * 1000), "ms")
+        // From a click on a tab until its content is drawn. The first round loads icons.
+        let model = panel.model
+        for round in ["first", "second"] {
+            for screen in [Screen.settings, .cpu, .memory, .storage, .cleanup, .settings] {
+                let start = DispatchTime.now().uptimeNanoseconds
+                func passed() -> String { String(format: "%.1f ms", Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6) }
+                model.screen = screen
+                let set = passed()
+                panel.draw()
+                let drawn = passed()
+                func ready() -> Bool {
+                    switch screen {
+                    case .cpu: model.cpu != nil && !model.groups.isEmpty
+                    case .memory: !model.groups.isEmpty
+                    case .storage: model.scan != nil
+                    case .cleanup: model.cleanupItems != nil
+                    case .settings: true
+                    }
+                }
+                while !ready() { try? await Task.sleep(for: .milliseconds(1)) }
+                panel.draw()
+                print(round, screen, "model", set, "drawn", drawn, "with content", passed())
+                await pause(0.7)
+            }
+        }
+        await time("login item status") { _ = SMAppService.mainApp.status }
+        await time("running apps") { _ = NSWorkspace.shared.runningApplications.map { $0.localizedName } }
         let sampler = ProcessSampler()
         await time("first process list") { _ = await sampler.sample() }
         await time("next process list") { _ = await sampler.sample() }
@@ -231,7 +293,7 @@ enum DebugSnapshots {
             }
             print(stage, info.ri_phys_footprint >> 20, "MB, highest", info.ri_lifetime_max_phys_footprint >> 20, "MB, open", model.panelVisible)
         }
-        for screen in [Screen.memory, .storage, .cleanup, .settings] {
+        for screen in [Screen.memory, .cpu, .storage, .cleanup, .settings] {
             model.screen = screen
             await pause(screen == .cleanup ? 8 : 4)
             report("\(screen)")

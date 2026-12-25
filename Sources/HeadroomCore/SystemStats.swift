@@ -59,6 +59,33 @@ public struct MemorySnapshot: Sendable, Equatable {
     }
 }
 
+/// How long all cores together worked and rested since the Mac started.
+struct ProcessorTicks: Sendable {
+    let busy: UInt32
+    let idle: UInt32
+
+    private static let host = mach_host_self()
+
+    static func read() -> ProcessorTicks? {
+        var info = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics(host, HOST_CPU_LOAD_INFO, $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        let ticks = info.cpu_ticks  // user, system, idle, nice
+        return ProcessorTicks(busy: ticks.0 &+ ticks.1 &+ ticks.3, idle: ticks.2)
+    }
+
+    /// The counters start again at zero after some weeks, so the subtraction has to wrap too.
+    func percent(since before: ProcessorTicks) -> Double? {
+        let busy = Double(busy &- before.busy), idle = Double(idle &- before.idle)
+        return busy + idle > 0 ? busy / (busy + idle) * 100 : nil
+    }
+}
+
 public struct DiskSnapshot: Sendable, Equatable {
     public var total: UInt64
     /// What Finder shows as available. It includes space macOS can reclaim by itself.

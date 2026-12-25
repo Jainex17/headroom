@@ -14,6 +14,7 @@ public struct ProcessItem: Identifiable, Sendable {
     public let arguments: [String]
     public let workingFolder: String?
     public let footprint: UInt64
+    /// Percent of the whole Mac, so all processes together reach at most 100.
     public let cpu: Double
     public var canQuit: Bool { ProcessRules.canQuit(path: path, pid: id.pid) }
 }
@@ -23,10 +24,20 @@ public struct ProcessGroup: Identifiable, Sendable {
     public let name: String
     /// Set only for apps. Tools that merely share a name are never quit together.
     public let bundlePath: String?
-    public let items: [ProcessItem]
+    public var items: [ProcessItem]
     public let footprint: UInt64
-    public let cpu: Double
+    public var cpu: Double
+    /// The part of `cpu` that no listed process accounts for.
+    public var unlistedCPU = 0.0
     public var canQuit: Bool { bundlePath != nil && items.allSatisfy(\.canQuit) }
+}
+
+public enum ProcessOrder: Sendable { case memory, cpu }
+
+public struct ProcessSample: Sendable {
+    public let groups: [ProcessGroup]
+    /// Percent of the whole Mac since the sample before. Nil for the first one.
+    public let cpu: Double?
 }
 
 public enum ProcessRules {
@@ -78,19 +89,40 @@ public enum ProcessRules {
             if isSystem(path: item.path) { return systemGroupName }
             return bundlePath(of: item.path) ?? "tool:" + item.name
         }
-        return keyed.map { key, members in
+        let groups = keyed.map { key, members in
             let bundle = key.hasPrefix("/") ? key : nil
             let name = bundle.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
             return ProcessGroup(
                 id: key,
                 name: name ?? (key == systemGroupName ? key : members[0].name),
                 bundlePath: bundle,
-                items: members.sorted { $0.footprint > $1.footprint },
+                items: members,
                 footprint: members.reduce(0) { $0 + $1.footprint },
                 cpu: members.reduce(0) { $0 + $1.cpu }
             )
         }
-        .sorted { ($0.footprint, $1.name) > ($1.footprint, $0.name) }
+        return sort(groups, by: .memory)
+    }
+
+    /// Largest first, also inside each group.
+    public static func sort(_ groups: [ProcessGroup], by order: ProcessOrder) -> [ProcessGroup] {
+        groups.map { group in
+            var group = group
+            group.items.sort { order == .cpu && $0.cpu != $1.cpu ? $0.cpu > $1.cpu : $0.footprint > $1.footprint }
+            return group
+        }
+        .sorted { order == .cpu && $0.cpu != $1.cpu ? $0.cpu > $1.cpu : ($0.footprint, $1.name) > ($1.footprint, $0.name) }
+    }
+
+    /// Processes of other users and ones that just ended cannot be measured one by one.
+    /// Their part goes to the macOS group, so the list adds up to the total.
+    public static func addingRest(of total: Double, to groups: [ProcessGroup]) -> [ProcessGroup] {
+        let rest = total - groups.reduce(0) { $0 + $1.cpu }
+        guard rest > 0, let index = groups.firstIndex(where: { $0.id == systemGroupName }) else { return groups }
+        var groups = groups
+        groups[index].cpu += rest
+        groups[index].unlistedCPU = rest
+        return groups
     }
 }
 
@@ -106,11 +138,15 @@ public actor ProcessSampler {
     private var details: [ProcessID: Details] = [:]
     private var lastTicks: [ProcessID: UInt64] = [:]
     private var lastSample: UInt64 = 0
+    private var lastLoad: ProcessorTicks?
 
     public init() {}
 
-    public func sample() -> [ProcessGroup] {
+    /// Takes about 2 ms, and 11 ms the first time.
+    public func sample() -> ProcessSample {
         let now = mach_absolute_time()
+        let load = ProcessorTicks.read()
+        let cores = Double(ProcessInfo.processInfo.activeProcessorCount)
         let elapsed = lastSample == 0 ? 0 : now - lastSample
         var items: [ProcessItem] = []
         var ticks: [ProcessID: UInt64] = [:]
@@ -125,8 +161,9 @@ public actor ProcessSampler {
             let used = usage.ri_user_time + usage.ri_system_time
             ticks[id] = used
             var cpu = 0.0
-            if elapsed > 0, let before = lastTicks[id], used >= before {
-                cpu = Double(used - before) / Double(elapsed) * 100
+            // A process that started after the last sample did all its work since then.
+            if elapsed > 0, let before = lastTicks[id] ?? (id.start >= lastSample ? 0 : nil), used >= before {
+                cpu = Double(used - before) / Double(elapsed) / cores * 100
             }
             items.append(ProcessItem(
                 id: id, name: info.name, path: info.path, arguments: info.arguments,
@@ -136,7 +173,10 @@ public actor ProcessSampler {
         details = known
         lastTicks = ticks
         lastSample = now
-        return ProcessRules.group(items)
+        let total = load.flatMap { load in lastLoad.flatMap { load.percent(since: $0) } }
+        lastLoad = load
+        let groups = ProcessRules.group(items)
+        return ProcessSample(groups: total.map { ProcessRules.addingRest(of: $0, to: groups) } ?? groups, cpu: total)
     }
 
     private func describe(_ pid: pid_t) -> Details {

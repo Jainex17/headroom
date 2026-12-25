@@ -68,11 +68,41 @@ import Testing
         let sampler = ProcessSampler()
         _ = await sampler.sample()
         try await Task.sleep(for: .seconds(1))
-        let items = await sampler.sample().flatMap(\.items)
+        let items = await sampler.sample().groups.flatMap(\.items)
         let found = try #require(items.first { $0.id.pid == busy.processIdentifier })
         #expect(found.arguments.last == "headroom-marker")
         #expect(found.footprint > 0)
-        #expect(found.cpu > 40 && found.cpu < 110)
+        let ofOneCore = found.cpu * Double(ProcessInfo.processInfo.activeProcessorCount)
+        #expect(ofOneCore > 40 && ofOneCore < 110)
+    }
+
+    @Test func cpuRowsAddUpToTheTotal() async throws {
+        let sampler = ProcessSampler()
+        #expect(await sampler.sample().cpu == nil)
+        // Started between two samples, so its work must count from its start.
+        let busy = try spawn("/bin/sh", ["-c", "while :; do :; done"])
+        defer { busy.terminate() }
+        try await Task.sleep(for: .seconds(1))
+        let sample = await sampler.sample()
+        let total = try #require(sample.cpu)
+        #expect(total > 0 && total <= 100)
+        let sum = sample.groups.reduce(0) { $0 + $1.cpu }
+        #expect(sum >= total - 0.01 && sum < total + 5)
+        for group in sample.groups {
+            #expect(abs(group.items.reduce(group.unlistedCPU) { $0 + $1.cpu } - group.cpu) < 0.01)
+        }
+        let byCPU = ProcessRules.sort(sample.groups, by: .cpu)
+        #expect(byCPU.map(\.cpu) == byCPU.map(\.cpu).sorted(by: >))
+        #expect(byCPU.allSatisfy { $0.items.map(\.cpu) == $0.items.map(\.cpu).sorted(by: >) })
+        #expect(ProcessRules.sort(byCPU, by: .memory).map(\.id) == sample.groups.map(\.id))
+        let found = try #require(sample.groups.flatMap(\.items).first { $0.id.pid == busy.processIdentifier })
+        #expect(found.cpu > 0)
+    }
+
+    @Test func cpuCountersMayStartAgainAtZero() {
+        let before = ProcessorTicks(busy: .max - 9, idle: .max - 59)
+        #expect(ProcessorTicks(busy: 15, idle: 15).percent(since: before) == 25)
+        #expect(before.percent(since: before) == nil)
     }
 
     @Test func statsAgreeWithTheCommandLine() throws {

@@ -9,7 +9,6 @@ struct CleanupScreen: View {
             let selected = model.selectedItems.reduce(0) { $0 + $1.size }
             ScrollView {
                 VStack(spacing: 0) {
-                    summary(items, selected)
                     let free = items.filter { $0.usedBy == nil }
                     section("Safe to remove", free.filter { $0.safety == .rebuildable }, selectsAll: true)
                     section("Finished worktrees", free.filter { $0.safety == .finishedWorktree })
@@ -17,12 +16,16 @@ struct CleanupScreen: View {
                     VStack(spacing: 0) {
                         let review = free.filter { $0.safety == .review }
                         let used = items.filter { $0.usedBy != nil }
-                        closed("review", "Look first", "eye", .honey, review)
-                        if !review.isEmpty, !used.isEmpty { RowLine() }
-                        closed("used", "In use now", "lock.fill", .stone, used)
+                        closed("review", "Look first", "eye", review)
+                        closed("used", "In use now", "lock.fill", used)
                     }
                     .card()
                     .padding(.top, 14)
+                    Button { model.findCleanup() } label: {
+                        Text(model.findingCleanup ? "Looking again..." : "Checked \(model.cleanupDate.map { $0.formatted(.relative(presentation: .named)) } ?? "before"). ").foregroundStyle(Color.softInk)
+                            + Text(model.findingCleanup ? "" : "Look again").foregroundStyle(Color.accent)
+                    }
+                    .buttonStyle(.plain).font(.system(size: 11)).disabled(model.findingCleanup).padding(.top, 12)
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 14)
@@ -37,24 +40,10 @@ struct CleanupScreen: View {
             }
             .buttonStyle(PillStyle())
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 14)
         } else {
             Text("Looking for files you can remove").foregroundStyle(Color.softInk).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func summary(_ items: [CleanupItem], _ selected: UInt64) -> some View {
-        let all = items.filter { $0.usedBy == nil }.reduce(0) { $0 + $1.size }
-        let checked = model.cleanupDate.map { "Checked \($0.formatted(.relative(presentation: .named)))" } ?? ""
-        return Summary(
-            ring: Ring(fraction: all == 0 ? 0 : Double(selected) / Double(all), color: .accent, symbol: "trash"),
-            value: Format.disk(selected), caption: "selected", status: model.findingCleanup ? "Checking again" : checked
-        ) {
-            if model.findingCleanup {
-                ProgressView().controlSize(.small)
-            } else {
-                IconButton(symbol: "arrow.clockwise", help: "Look again") { model.findCleanup() }
-            }
         }
     }
 
@@ -67,23 +56,22 @@ struct CleanupScreen: View {
     }
 
     /// One line that opens in place, so risky items do not mix with safe ones.
-    @ViewBuilder private func closed(_ id: String, _ title: String, _ symbol: String, _ color: Color, _ items: [CleanupItem]) -> some View {
+    @ViewBuilder private func closed(_ id: String, _ title: String, _ symbol: String, _ items: [CleanupItem]) -> some View {
         if !items.isEmpty {
             let open = model.openGroups.contains(id)
             Row(title: title, subtitle: "\(items.count) \(items.count == 1 ? "item" : "items")", action: { model.toggleGroup(id) }) {
-                IconTile(symbol: symbol, color: color)
+                IconTile(symbol: symbol)
             } trailing: { _ in
                 HStack(spacing: 8) { Text(Format.disk(items.reduce(0) { $0 + $1.size })); Chevron(open: open) }
             }
             if open {
-                RowLine()
                 list(items)
             }
         }
     }
 
     private func list(_ items: [CleanupItem]) -> some View {
-        Rows(items, inset: 76) { item in
+        Rows(items) { item in
             row(item)
             if model.openGroups.contains(item.path) { ItemDetails(model: model, item: item) }
         }
@@ -156,15 +144,15 @@ struct ItemIcon: View {
     @MainActor private static var apps: [String: String?] = [:]
 
     var body: some View {
-        if let app { AppIcon(path: app) } else { IconTile(symbol: symbol.0, color: symbol.1) }
+        if let app { AppIcon(path: app) } else { IconTile(symbol: symbol) }
     }
 
-    private var symbol: (String, Color) {
+    private var symbol: String {
         switch item.safety {
-        case .finishedWorktree: ("arrow.triangle.branch", .olive)
-        case .idleProject: ("hammer", .wine)
-        case .rebuildable: ("shippingbox", .caramel)
-        case .review: item.path.contains("/Library/Logs/") ? ("doc.text", .stone) : ("folder", .honey)
+        case .finishedWorktree: "arrow.triangle.branch"
+        case .idleProject: "hammer"
+        case .rebuildable: "shippingbox"
+        case .review: item.path.contains("/Library/Logs/") ? "doc.text" : "folder"
         }
     }
 

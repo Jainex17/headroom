@@ -23,26 +23,26 @@ struct StorageScreen: View {
                             Rows(Array(folder.children.prefix(100))) { row($0) }
                             let rest = folder.children.dropFirst(100).reduce(folder.smallerSize) { $0 + $1.size }
                             if rest > 0 {
-                                if !folder.children.isEmpty { RowLine() }
                                 plain("Smaller items", nil, rest, "ellipsis")
                             }
                         }
                         .card()
                     } else {
-                        if let disk = model.disk {
-                            Summary(ring: ring(disk), value: Format.disk(disk.available), caption: "free of \(Format.disk(disk.total))", status: status(disk.available)) {
-                                if model.scanProgress != nil {
-                                    ProgressView().controlSize(.small)
-                                    IconButton(symbol: "stop.circle", help: "Stop scanning") { model.stopScan() }
-                                } else {
-                                    IconButton(symbol: "arrow.clockwise", help: "Scan again") { model.startScan() }
-                                }
-                            }
-                        }
                         SectionTitle(title: "Scanned \(scan.date.formatted(.relative(presentation: .named)))")
+                            .overlay(alignment: .trailing) {
+                                HStack(spacing: 4) {
+                                    if model.scanProgress != nil {
+                                        ProgressView().controlSize(.small)
+                                        IconButton(symbol: "stop.circle", help: "Stop scanning") { model.stopScan() }
+                                    } else {
+                                        IconButton(symbol: "arrow.clockwise", help: "Scan again") { model.startScan() }
+                                    }
+                                }
+                                .padding(.trailing, 6)
+                                .padding(.top, 8)
+                            }
                         VStack(spacing: 0) {
                             Rows(scan.roots.filter { $0.size >= 100_000_000 }) { row($0, isRoot: true) }
-                            RowLine()
                             plain("macOS and other", scan.skipped.isEmpty ? "System files" : "System files and private folders", model.uncounted, "apple.logo")
                         }
                         .card()
@@ -73,7 +73,7 @@ struct StorageScreen: View {
             Text(Format.disk(folder.size)).foregroundStyle(Color.softInk).monospacedDigit()
         }
         .padding(.horizontal, 14)
-        .padding(.bottom, 10)
+        .padding(.vertical, 10)
     }
 
     private func row(_ node: StorageNode, isRoot: Bool = false) -> some View {
@@ -84,7 +84,7 @@ struct StorageScreen: View {
             if isApp {
                 AppIcon(path: node.path)
             } else {
-                IconTile(symbol: symbol(node, isRoot: isRoot), color: node.isFolder ? .terracotta : .stone)
+                IconTile(symbol: symbol(node, isRoot: isRoot))
             }
         } trailing: { hovering in
             HStack(spacing: 8) {
@@ -107,7 +107,7 @@ struct StorageScreen: View {
 
     private func plain(_ title: String, _ subtitle: String?, _ size: UInt64, _ symbol: String) -> some View {
         Row(title: title, subtitle: subtitle) {
-            IconTile(symbol: symbol, color: .stone)
+            IconTile(symbol: symbol)
         } trailing: { _ in
             HStack(spacing: 8) { Text(Format.disk(size)); Chevron().hidden() }
         }
@@ -127,16 +127,5 @@ struct StorageScreen: View {
         guard isRoot else { return node.isFolder ? "folder" : "doc" }
         if node.path == NSHomeDirectory() { return "house" }
         return node.path == "/Applications" ? "square.grid.2x2" : "folder"
-    }
-
-    private func ring(_ disk: DiskSnapshot) -> Ring {
-        let free = disk.available
-        return Ring(fraction: disk.usedFraction, color: free < 10_000_000_000 ? .critical : free < 25_000_000_000 ? .warning : .disk, symbol: "internaldrive")
-    }
-
-    private func status(_ free: UInt64) -> String {
-        if free < 10_000_000_000 { return "Your disk is almost full. Open Clean up." }
-        if free < 25_000_000_000 { return "Your disk is getting full." }
-        return "Your Mac has enough free space."
     }
 }
