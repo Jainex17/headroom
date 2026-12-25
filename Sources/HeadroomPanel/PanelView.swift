@@ -22,12 +22,41 @@ struct PanelView: View {
         .background(Color.panel.opacity(Self.tint))
         .tint(.accent)
         .foregroundStyle(Color.ink)
+        .overlay(alignment: .top) { toast.animation(.snappy(duration: 0.25), value: model.notice?.text ?? model.busy) }
         .overlay { if let request = model.confirmation { confirm(request) } }
     }
 
     /// How much of the panel's color lies over the blur. Enough for text to stay readable on any wallpaper.
     private static var tint: Double {
         0.9
+    }
+
+    /// Floats over the top, so nothing below it moves.
+    @ViewBuilder private var toast: some View {
+        if let busy = model.busy {
+            toast { ProgressView().controlSize(.small); Text(busy); Spacer(minLength: 0) }
+        } else if let notice = model.notice {
+            toast {
+                Text(notice.text).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                if notice.offersEmptyTrash, model.screen != .cleanup || !model.offersEmptyTrash {
+                    Button("Empty...") { model.askToEmptyTrash() }.buttonStyle(SmallStyle())
+                }
+                IconButton(symbol: "xmark", help: "Dismiss") { model.notice = nil }
+            }
+        }
+    }
+
+    private func toast(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 8, content: content)
+            .font(.system(size: 12))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .glass(.rect(cornerRadius: 14), tint: .panel.opacity(0.75))
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+            .padding(10)
+            .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     /// Drawn inside the panel, because a system alert would close the menu bar window.
