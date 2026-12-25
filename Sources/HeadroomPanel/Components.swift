@@ -142,7 +142,7 @@ struct Ring: View {
     }
 }
 
-/// The tabs and the settings button, on the left.
+/// The tabs share the full width with the settings button.
 struct TabBar: View {
     let model: AppModel
 
@@ -155,8 +155,7 @@ struct TabBar: View {
                         Text(screen.rawValue)
                             .fontWeight(on ? .semibold : .medium)
                             .foregroundStyle(on ? AnyShapeStyle(Color.accent) : AnyShapeStyle(Color.softInk))
-                            .padding(.horizontal, 13)
-                            .frame(height: 26)
+                            .frame(maxWidth: .infinity, minHeight: 26)
                             .background(Color.accent.opacity(on ? 0.16 : 0), in: .capsule)
                             .contentShape(.capsule)
                     }
@@ -177,7 +176,6 @@ struct TabBar: View {
             .buttonStyle(.plain)
             .help("Settings")
             .accessibilityLabel("Settings")
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
