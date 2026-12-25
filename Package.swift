@@ -9,6 +9,8 @@ let package = Package(
         .executableTarget(
             name: "Headroom", cSettings: [.unsafeFlags(["-fobjc-arc", "-Os"])],
             linkerSettings: [.linkedFramework("AppKit")]),
+        // Runs only while the panel is in use.
+        .executableTarget(name: "HeadroomPanel", dependencies: ["HeadroomCore"]),
         .target(name: "HeadroomCore", dependencies: ["CDiskWalk"]),
         .target(name: "CDiskWalk", linkerSettings: [.linkedFramework("CoreServices")]),
         .testTarget(name: "HeadroomCoreTests", dependencies: ["HeadroomCore"]),

@@ -1,0 +1,57 @@
+import HeadroomCore
+import SwiftUI
+
+struct PanelView: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TabBar(model: model)
+            switch model.screen {
+            case .memory: MemoryScreen(model: model)
+            case .storage: StorageScreen(model: model)
+            case .cleanup: CleanupScreen(model: model)
+            case .settings: SettingsScreen(model: model)
+            }
+        }
+        .font(.system(size: 13))
+        .scrollBounceBehavior(.basedOnSize)
+        // A visible scroll bar takes width, and then the cards and the button below them do not line up.
+        .scrollIndicators(.never)
+        .frame(width: 360, height: 500, alignment: .top)
+        .background(Color.panel.opacity(Self.tint))
+        .tint(.accent)
+        .foregroundStyle(Color.ink)
+        .overlay { if let request = model.confirmation { confirm(request) } }
+    }
+
+    /// How much of the panel's color lies over the blur. Enough for text to stay readable on any wallpaper.
+    private static var tint: Double {
+        0.9
+    }
+
+    /// Drawn inside the panel, because a system alert would close the menu bar window.
+    private func confirm(_ request: Confirmation) -> some View {
+        ZStack {
+            Color.black.opacity(0.5).onTapGesture { model.confirmation = nil }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(request.title).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+                Text(request.message).font(.system(size: 11)).foregroundStyle(Color.softInk).lineLimit(8)
+                HStack(spacing: 10) {
+                    Button("Cancel") { model.confirmation = nil }.buttonStyle(PillStyle(filled: false)).keyboardShortcut(.cancelAction)
+                    Button(request.button) {
+                        model.confirmation = nil
+                        request.action()
+                    }
+                    .buttonStyle(PillStyle())
+                }
+                .padding(.top, 8)
+            }
+            .padding(16)
+            .frame(width: 280)
+            .glass(.rect(cornerRadius: 20), tint: .panel.opacity(0.8))
+            .shadow(color: .black.opacity(0.3), radius: 20)
+        }
+        .clipShape(.rect(cornerRadius: 18))
+    }
+}
