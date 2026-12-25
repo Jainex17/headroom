@@ -33,6 +33,5 @@ cat > "$app/Contents/Info.plist" <<'P'
 </dict>
 </plist>
 P
-codesign --force --sign - "$app/Contents/MacOS/HeadroomPanel"
-codesign --force --sign - "$app"
+./scripts/sign.sh "$app"
 echo "Built $app"
