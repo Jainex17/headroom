@@ -55,7 +55,16 @@ final class PanelProcess: NSObject, NSApplicationDelegate {
             blur.addSubview(content)
             background = blur
         }
-        window.contentView = background
+        // Clips to the round shape. Without this the shadow of the window is square.
+        let shape = NSView()
+        shape.wantsLayer = true
+        shape.layer?.cornerRadius = Self.cornerRadius
+        shape.layer?.cornerCurve = .continuous
+        shape.layer?.masksToBounds = true
+        window.contentView = shape
+        background.frame = shape.bounds
+        background.autoresizingMask = [.width, .height]
+        shape.addSubview(background)
         content.frame = background.bounds
         window.hasShadow = true
         self.window = window
