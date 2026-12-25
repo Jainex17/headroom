@@ -4,7 +4,7 @@
 
 A SwiftUI app keeps most of its memory after its window closes. One version of Headroom stayed at 88 MB. So the part that always runs is separate.
 
-- `Headroom` is Objective-C with AppKit only. It draws the icon, reads memory every 15 seconds and the disk every 2 minutes, and listens for memory pressure events. It pauses while the screens are off, and redraws the icon only after a visible change.
+- `Headroom` is Objective-C with AppKit only. It draws Buddy, reads memory and CPU every 15 seconds and the disk every 2 minutes, and listens for memory pressure events, so a warning does not wait for the timer. It pauses while the screens are off, and draws again only when Buddy's size changes by a pixel or its state changes.
 - `HeadroomPanel` starts with the position of the icon when you click it. A second click sends it `SIGUSR1`. It quits 10 seconds after the panel closes, or later if a scan or a move to the Trash is still running.
 
 `MallocSpaceEfficient=1`, set in `Info.plist`, saves about 2 MB in both.
@@ -49,8 +49,10 @@ Moving the folder to the Trash keeps the branch and Git's notes, so "Put Back" m
 - `AppModel` holds the state. Screens only show it.
 - Questions are drawn inside the panel, because a system alert would close a menu bar window.
 - Rows keep their place while the pointer is over the process list, so a click hits the right one.
+- CPU use is a difference between two samples. The panel takes the first one while its window is being made, and then one every 2 seconds on every tab while it is open. A sample takes about 2 ms, so tabs never wait for one. Disk space and the login setting take several ms each, so they are read in the background.
+- Processes of other users, and ones that ended between two samples, cannot be measured one by one. Their work is in the macOS row, so the rows add up to the total.
 - Glass is only on the window, the controls and messages. Lists have a plain fill, so text stays readable.
-- Colors that mean a warning always have words next to them.
+- The panel is gray. Orange marks the open tab, ticked boxes and the main button. At the top, a warning color marks a low number, and the help text says why.
 
 ## Signing
 
@@ -66,4 +68,4 @@ Debug builds can save pictures of every screen:
 HEADROOM_SNAPSHOTS=/tmp/shots .build/debug/HeadroomPanel --panel 900 900
 ```
 
-`HEADROOM_PART` picks a part: `glass` for the real window with its glass, `actions` for quit and move to Trash with a test process and a test file, `memory`, `timing`, `storage` or `compare`.
+`HEADROOM_PART` picks a part: `glass` for the real window with its glass, `cpu` for one quick picture of every tab, `actions` for quit and move to Trash with a test process and a test file, `memory`, `timing`, `storage` or `compare`. With `HEADROOM_README=1`, `glass` takes the pictures for the README from example data. `HEADROOM_ICONS=<folder> .build/debug/Headroom` saves Buddy in all its states.

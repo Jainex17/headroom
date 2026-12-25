@@ -5,22 +5,32 @@
 <h1 align="center">Headroom</h1>
 
 <p align="center">
-  A small Mac menu bar app that shows what uses your memory and disk, and cleans up what you do not need.
+  A small Mac menu bar app that shows what uses your memory, CPU and disk, and cleans up what you do not need.
 </p>
 
 <p align="center">
-  <img src="docs/images/clean-up.png" width="380" alt="The Clean up tab in dark mode">
-  <img src="docs/images/details.png" width="380" alt="The checks Headroom ran for one item">
+  <img src="docs/images/memory.png" width="380" alt="The Memory tab in dark mode">
+  <img src="docs/images/cpu.png" width="380" alt="The CPU tab">
+</p>
+<p align="center">
+  <img src="docs/images/clean-up.png" width="380" alt="The Clean up tab">
+  <img src="docs/images/details.png" width="380" alt="Why Headroom offers one item for removal">
 </p>
 <p align="center">
   <img src="docs/images/storage.png" width="380" alt="The Storage tab">
-  <img src="docs/images/light.png" width="380" alt="The Clean up tab in light mode">
+  <img src="docs/images/light.png" width="380" alt="The Memory tab in light mode">
 </p>
+
+The pictures show example data.
 
 ## What it does
 
-- **Menu bar speedometer.** The outer arc is memory and the inner arc is disk. An arc changes color when memory is under pressure or the disk has less than 10 GB free.
+- **Menu bar.** Buddy lives in a small room and grows with the memory in use. The space above its head is the memory that is free. When memory gets tight, Buddy is squeezed with its eyes shut and turns orange or red. The room turns red when the disk has less than 10 GB free. Hover over it for the numbers.
+
+  <img src="docs/images/buddy.png" width="360" alt="Buddy at rest, growing, squeezed, and in orange and red">
+
 - **Memory.** Lists apps and command line tools by the memory they use. You can quit or force quit them. Ten `node` processes show which script each one runs and where.
+- **CPU.** Shows how busy your Mac is, which apps and tools cause it, and when macOS slows down because of heat. The numbers are parts of the whole Mac, so they add up to the total.
 - **Storage.** Shows what fills your disk, folder by folder. The first scan takes about 15 seconds on an M series MacBook Air with 2.3 million files. A rescan usually takes under a second, because it reads only the folders that changed.
 - **Clean up.** Finds caches that tools can download or build again, packages of projects you have not touched for 30 days, and Git worktrees whose work is already merged.
 
@@ -61,13 +71,13 @@ Turn off "Open at login", quit Headroom from its settings, then remove `/Applica
 
 ## How light it is
 
-Headroom is two programs. The menu bar part is written in Objective-C, runs all the time and needs about 9 MB of memory and 0.03% of one CPU core. The panel is written in SwiftUI, starts when you click the icon, needs about 15 to 30 MB, and quits 10 seconds after you close it.
+Headroom is two programs. The menu bar part is written in Objective-C, runs all the time and needs about 9 MB of memory and less than 0.05% of one CPU core. The panel is written in SwiftUI, starts when you click the icon, needs about 15 to 30 MB, and quits 10 seconds after you close it.
 
 These numbers come from one M series MacBook Air with macOS 26.
 
 ## Limits
 
-- It lists only your own processes. Quitting other users' processes needs admin rights.
+- It lists only your own processes. Quitting other users' processes needs admin rights. The CPU tab counts their work in the macOS row.
 - It does not find leftovers of apps you removed.
 - It knows about a merge only after Git has fetched it.
 - The Liquid Glass look needs macOS 26. Earlier versions show a normal blur.
