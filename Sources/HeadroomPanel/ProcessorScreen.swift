@@ -16,14 +16,13 @@ struct ProcessorScreen: View {
                         itemValue: { Format.percent($0.cpu) }, groupValue: { Format.percent($0.cpu) })
                     let hidden = model.groups.count - count
                     if hidden > 0 {
-                        Button(showsAll ? "Show fewer" : "Show \(hidden) more") { showsAll.toggle() }
+                        Button(showsAll ? "Show fewer" : "Show \(hidden) more") { withAnimation(Motion.move) { showsAll.toggle() } }
                             .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.tint).padding(12)
                     }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
-            .padding(.bottom, 14)
+            .padding(.bottom, 4)
         }
+        .listArea()
     }
 }

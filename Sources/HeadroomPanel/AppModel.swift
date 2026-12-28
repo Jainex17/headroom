@@ -2,6 +2,7 @@ import AppKit
 import HeadroomCore
 import Observation
 import ServiceManagement
+import SwiftUI
 
 enum Screen: String {
     case memory = "Memory"
@@ -26,9 +27,12 @@ struct Notice {
 
 @MainActor @Observable
 final class AppModel {
+    /// Where the back button of Clean up goes.
+    @ObservationIgnored private(set) var beforeCleanup = Screen.storage
     var screen = Screen(rawValue: UserDefaults.standard.string(forKey: "tab") ?? "") ?? .memory {
         didSet {
             guard screen != oldValue else { return }
+            if screen == .cleanup, oldValue != .settings { beforeCleanup = oldValue }
             if screen != .settings { UserDefaults.standard.set(screen.rawValue, forKey: "tab") }
             tabChanged()
         }
@@ -48,6 +52,8 @@ final class AppModel {
     private(set) var groups: [ProcessGroup] = []
     /// Percent of the whole Mac. Nil until two samples were taken, because it is a difference.
     private(set) var cpu: Double?
+    /// What keeps the Mac awake, in words. Nil while it sleeps as usual.
+    private(set) var awake: String? = AwakeModel.status
     private(set) var isHot = false
     /// While the pointer is over the list, rows keep their place so a click hits the right one.
     var holdOrder = false
@@ -67,6 +73,7 @@ final class AppModel {
     private(set) var busy: String?
     private(set) var hasFullDiskAccess = AppModel.readFullDiskAccess()
     private(set) var opensAtLogin = false
+    let picker = PickerSettings()
 
     /// Opens the panel again when an answer is needed after it closed.
     @ObservationIgnored var showPanel: (() -> Void)?
@@ -91,7 +98,7 @@ final class AppModel {
     var isWorking: Bool { scanControl != nil || busy != nil }
 
     func toggleGroup(_ id: String) {
-        if openGroups.remove(id) == nil { openGroups.insert(id) }
+        withAnimation(Motion.move) { if openGroups.remove(id) == nil { openGroups.insert(id) } }
     }
 
     /// Long enough to read, and only while the panel is open.
@@ -152,6 +159,8 @@ final class AppModel {
         cpu = Example.cpu
         isHot = false
         scan = Example.scan
+        cleanupItems = Example.cleanup
+        cleanupDate = Date()
         groups = ProcessRules.sort(Example.groups, by: order)
     }
     @ObservationIgnored private var isExample = false
@@ -178,21 +187,42 @@ final class AppModel {
         if hot != isHot { isHot = hot }
     }
 
-    /// CPU use is a difference between two samples. The first one is taken while the window is being made,
-    /// so the numbers are there when it appears.
-    func warmUp() { Task { [sampler] in _ = await sampler.sample() } }
+    /// Fills the first page before the window appears. CPU use is a difference between two samples, and this takes the first one.
+    func warmUp() { Task { await fillFirstPage() } }
+
+    func fillFirstPage() async {
+        refreshMemory()
+        await refreshProcesses()
+        await refreshDisk()
+    }
 
     /// Runs on every tab, so each tab has fresh numbers when it opens.
     private func measure() {
         sampling = Task { [weak self] in
             var pause = 500
             while !Task.isCancelled, let self {
+                self.refreshAwake()
                 self.refreshMemory()
                 await self.refreshProcesses()
                 try? await Task.sleep(for: .milliseconds(pause))
                 pause = 2000
             }
         }
+    }
+
+    /// A timer, a schedule or the window for ⌥Space can change it while the panel is open.
+    private func refreshAwake() {
+        var status = AwakeModel.status
+        #if DEBUG
+        // For pictures of the button while it is on.
+        if let example = ProcessInfo.processInfo.environment["HEADROOM_AWAKE"] { status = example }
+        #endif
+        if awake != status { awake = status }
+    }
+
+    func toggleAwake() {
+        AwakeModel.toggle()
+        refreshAwake()
     }
 
     // MARK: Processes
@@ -400,7 +430,7 @@ final class AppModel {
     var offersEmptyTrash: Bool { hasTrashed && selectedItems.isEmpty && busy == nil }
 
     func findCleanup() {
-        guard !findingCleanup else { return }
+        guard !findingCleanup, !isExample else { return }
         findingCleanup = true
         let start = Date()
         let running = NSWorkspace.shared.runningApplications.compactMap { app -> RunningApp? in
@@ -540,17 +570,39 @@ final class AppModel {
         "Library/Calendars", "Library/Reminders", "Library/Photos", "Library/Application Support/AddressBook",
     ]
 
-    private static func readFullDiskAccess() -> Bool {
+    static func readFullDiskAccess() -> Bool {
         let path = NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db"
         guard let file = FileHandle(forReadingAtPath: path) else { return false }
         try? file.close()
         return true
     }
 
-    func openFullDiskAccessSettings() {
+    func askToClearClipboard() {
+        confirmation = Confirmation(
+            title: "Clear the clipboard history?", message: "This deletes everything Headroom saved from your copies. You cannot undo it.",
+            button: "Clear"
+        ) { [weak self] in
+            do {
+                try ClipStore().deleteAll()
+                self?.notice = Notice(text: "The clipboard history is empty.")
+            } catch { self?.notice = Notice(text: "The history was not cleared. \(error)") }
+        }
+    }
+
+    func openFullDiskAccessSettings() { Self.openFullDiskAccessSettings() }
+
+    static func openFullDiskAccessSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    /// The welcome window is a program of its own, so it stays open when the panel closes.
+    func showWelcome() {
+        let program = Process()
+        program.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        program.arguments = ["--welcome"]
+        do { try program.run() } catch { notice = Notice(text: "The welcome window did not open. \(error.localizedDescription)") }
     }
 
     func setOpensAtLogin(_ on: Bool) {

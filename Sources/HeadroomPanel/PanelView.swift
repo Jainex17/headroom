@@ -3,11 +3,13 @@ import SwiftUI
 
 struct PanelView: View {
     let model: AppModel
+    static let size = CGSize(width: 360, height: 540)
 
     var body: some View {
         VStack(spacing: 0) {
+            // Its tooltip lies over the numbers below.
+            TopLine(model: model).zIndex(1)
             Overview(model: model)
-            TabBar(model: model)
             VStack(spacing: 0) {
                 switch model.screen {
                 case .memory: MemoryScreen(model: model)
@@ -18,21 +20,30 @@ struct PanelView: View {
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
+            .pageChange()
+            .id(model.screen)
+            if [.memory, .cpu, .storage].contains(model.screen) {
+                Button("Clean up") { model.screen = .cleanup }
+                    .buttonStyle(PillStyle())
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+                    .padding(.bottom, 14)
+            }
         }
         .font(.system(size: 13))
         .scrollBounceBehavior(.basedOnSize)
         // A visible scroll bar takes width, and then the cards and the button below them do not line up.
         .scrollIndicators(.never)
-        .frame(width: 360, height: 500, alignment: .top)
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
         .background(Color.panel.opacity(Self.tint))
         .tint(.accent)
         .foregroundStyle(Color.ink)
         .overlay(alignment: .top) { toast.animation(.snappy(duration: 0.25), value: model.notice?.text ?? model.busy) }
-        .overlay { if let request = model.confirmation { confirm(request) } }
+        .overlay { ZStack { if let request = model.confirmation { confirm(request).transition(.opacity) } }.animation(Motion.fade, value: model.confirmation != nil) }
     }
 
     /// How much of the panel's color lies over the glass. Enough for text to stay readable on any wallpaper.
-    private static var tint: Double {
+    static var tint: Double {
         if #available(macOS 26, *) { 0.64 } else { 0.9 }
     }
 

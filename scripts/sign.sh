@@ -47,5 +47,6 @@ trap 'exit 1' INT TERM
 '; set -f; security list-keychains -d user -s $before "$chain")
 
 codesign --force --sign "$hash" --identifier app.headroom.mac.panel "$app/Contents/MacOS/HeadroomPanel"
+codesign --force --sign "$hash" --identifier app.headroom.mac.clip "$app/Contents/MacOS/HeadroomClip"
 codesign --force --sign "$hash" "$app"
 codesign --verify --strict "$app"

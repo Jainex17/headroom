@@ -14,13 +14,12 @@ struct MemoryScreen: View {
                     itemValue: { Format.memory($0.footprint) }, groupValue: { Format.memory($0.footprint) })
                 let hidden = model.groups.count { $0.footprint < small }
                 if hidden > 0 {
-                    Button(showsSmall ? "Hide small ones" : "Show \(hidden) small ones") { showsSmall.toggle() }
+                    Button(showsSmall ? "Hide small ones" : "Show \(hidden) small ones") { withAnimation(Motion.move) { showsSmall.toggle() } }
                         .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.tint).padding(12)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
-            .padding(.bottom, 14)
+            .padding(.bottom, 4)
         }
+        .listArea()
     }
 }

@@ -38,5 +38,31 @@ public enum Example {
             folder("Homebrew and /opt", "/opt", 7.4), folder("Shared Library", "/Library", 5.1), folder("Temporary files", "/private/var/folders", 3.3),
         ], skipped: [], unreadable: 0)
     }
+
+    public static var cleanup: [CleanupItem] {
+        func item(_ title: String, _ path: String, _ safety: CleanupSafety, _ megabytes: UInt64, days: Double, effect: String = "The next build makes it again.",
+                  proof: String = "Tools fill this folder by themselves.", usedBy: String? = nil, checks: [String] = ["No program of yours has it open"]) -> CleanupItem {
+            CleanupItem(
+                title: title, effect: effect, proof: proof, path: "/Users/you/" + path, safety: safety, identity: FileIdentity(device: 1, inode: 1),
+                size: megabytes * 1_000_000, lastChanged: Date().addingTimeInterval(-days * 86400), usedBy: usedBy, checks: checks, onlyHere: [])
+        }
+        return [
+            item("Xcode build files", "Library/Developer/Xcode/DerivedData", .rebuildable, 19_400, days: 3),
+            item("npm download cache", ".npm/_cacache", .rebuildable, 8_100, days: 0),
+            item("fix-checkout", "worktrees/fix-checkout", .finishedWorktree, 1_300, days: 2,
+                 effect: "The branch fix-checkout stays in shop. \"git worktree add\" makes it again.", proof: "This is an extra working copy of shop, made for one task.",
+                 checks: ["Its work is already in origin/main", "No uncommitted files", "No program of yours has it open"]),
+            item("Old downloads", "Downloads/old", .review, 2_700, days: 90), item("Homebrew downloads", "Library/Caches/Homebrew", .rebuildable, 620, days: 1, usedBy: "brew"),
+        ]
+    }
+
+    public static let snippets = [
+        Snippet(name: "Calendar link", text: "Pick any time that works: cal.example.com/you", keyword: "#cal"), Snippet(name: "Address", text: "1 Example Street", keyword: "#home"),
+        Snippet(name: "Thank you", text: "Thanks for the quick answer!", keyword: "#ty"),
+    ]
+    public static let clips = [
+        "Packing list.txt", "Pick up film from the lab", "https://example.com/recipes/ramen", "Two tickets, window seats", "Boarding at gate 14",
+        "https://example.com/dunes-hike", "Dinner on Friday at 7, table for four",
+    ]
 }
 #endif

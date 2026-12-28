@@ -5,12 +5,13 @@ struct CleanupScreen: View {
     let model: AppModel
 
     var body: some View {
+        BackBar(title: "Clean up") { model.screen = model.beforeCleanup }
         if let items = model.cleanupItems {
             let selected = model.selectedItems.reduce(0) { $0 + $1.size }
             ScrollView {
                 VStack(spacing: 0) {
                     let free = items.filter { $0.usedBy == nil }
-                    section("Safe to remove", free.filter { $0.safety == .rebuildable }, selectsAll: true)
+                    section("Safe to remove", free.filter { $0.safety == .rebuildable }, selectsAll: true, top: 4)
                     section("Finished worktrees", free.filter { $0.safety == .finishedWorktree })
                     section("Projects unchanged for \(CleanupFinder.idleDays) days", free.filter { $0.safety == .idleProject })
                     VStack(spacing: 0) {
@@ -27,9 +28,9 @@ struct CleanupScreen: View {
                     }
                     .buttonStyle(.plain).font(.system(size: 11)).disabled(model.findingCleanup).padding(.top, 12)
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
+                .padding(.bottom, 4)
             }
+            .listArea(gap: 0)
             Group {
                 if model.offersEmptyTrash {
                     Button("Empty Trash...") { model.askToEmptyTrash() }
@@ -47,10 +48,10 @@ struct CleanupScreen: View {
         }
     }
 
-    @ViewBuilder private func section(_ title: String, _ items: [CleanupItem], selectsAll: Bool = false) -> some View {
+    @ViewBuilder private func section(_ title: String, _ items: [CleanupItem], selectsAll: Bool = false, top: CGFloat = 14) -> some View {
         if !items.isEmpty {
             let all = items.allSatisfy(model.isSelected)
-            SectionTitle(title: title, button: selectsAll ? (all ? "Select none" : "Select all") : nil) { model.select(items, !all) }
+            SectionTitle(title: title, button: selectsAll ? (all ? "Select none" : "Select all") : nil, top: top) { model.select(items, !all) }
             list(items).card()
         }
     }

@@ -97,7 +97,8 @@ func draw(_ pixels: Int) -> Data {
     return bitmap.representation(using: .png, properties: [:])!
 }
 
-for size in [16, 32, 128, 256, 512] {
+// Without the largest one, 1024 pixels, which takes over half of the space. Finder shows the app at 512 pixels at most.
+for size in [16, 32, 128, 256] {
     try draw(size).write(to: URL(fileURLWithPath: "\(folder)/icon_\(size)x\(size).png"))
     try draw(size * 2).write(to: URL(fileURLWithPath: "\(folder)/icon_\(size)x\(size)@2x.png"))
 }

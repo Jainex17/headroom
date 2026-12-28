@@ -207,7 +207,7 @@ public enum StorageScanner {
                     // Saving comes last, so nobody waits for it.
                     if let index, let kept {
                         try? FileManager.default.createDirectory(at: index.deletingLastPathComponent(), withIntermediateDirectories: true)
-                        disk_index_save(kept, index.path)
+                        if disk_index_save(kept, index.path) { DiskCompression.shrink(index) }
                     }
                     disk_index_free(kept)
                 }

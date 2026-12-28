@@ -17,6 +17,7 @@ while pgrep -f "^$target/Contents/MacOS/Headroom" > /dev/null; do
   sleep 0.1
 done
 rm -rf "$target"
-cp -R dist/Headroom.app "$target"
+# macOS keeps the files compressed and reads them as usual. That halves the space.
+ditto --hfsCompression dist/Headroom.app "$target"
 open "$target" || { sleep 1; open "$target"; }
 echo "Installed $target"

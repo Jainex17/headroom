@@ -26,6 +26,8 @@ extension View {
 struct SectionTitle: View {
     let title: String
     var button: String?
+    /// Less for the first one of a page.
+    var top: CGFloat = 14
     var action: () -> Void = {}
 
     var body: some View {
@@ -36,7 +38,7 @@ struct SectionTitle: View {
         }
         .font(.system(size: 11, weight: .semibold))
         .padding(.horizontal, 10)
-        .padding(.top, 14)
+        .padding(.top, top)
         .padding(.bottom, 6)
     }
 }
@@ -64,6 +66,8 @@ struct Row<Icon: View, Trailing: View>: View {
     var warns = false
     /// Puts the subtitle next to the title.
     var inline = false
+    /// Shows the subtitle only while the pointer is over the row.
+    var quiet = false
     var action: (() -> Void)?
     @ViewBuilder let icon: Icon
     /// Gets true while the pointer is over the row.
@@ -78,6 +82,7 @@ struct Row<Icon: View, Trailing: View>: View {
                 Text(title).lineLimit(1).truncationMode(.middle).layoutPriority(1)
                 if let subtitle {
                     Text(subtitle).font(.system(size: 11)).foregroundStyle(warns ? Color.warning : .softInk).lineLimit(1)
+                        .opacity(quiet && !hovering ? 0 : 1)
                 }
             }
             Spacer(minLength: 8)
@@ -87,6 +92,7 @@ struct Row<Icon: View, Trailing: View>: View {
         .frame(minHeight: inline ? 40 : 44)
         .background(.primary.opacity(hovering && action != nil ? 0.05 : 0), in: .rect(cornerRadius: 14))
         .contentShape(.rect)
+        .animation(Motion.fade, value: hovering)
         .onHover { hovering = $0 }
         .onTapGesture { action?() }
         .accessibilityElement(children: .contain)
@@ -98,8 +104,9 @@ struct Row<Icon: View, Trailing: View>: View {
 struct Chevron: View {
     var open: Bool?
     var body: some View {
-        Image(systemName: open == nil ? "chevron.right" : open == true ? "chevron.up" : "chevron.down")
+        Image(systemName: open == nil ? "chevron.right" : "chevron.down")
             .font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.faintInk).frame(width: 10)
+            .rotationEffect(.degrees(open == true ? 180 : 0))
     }
 }
 
@@ -116,47 +123,100 @@ struct IconTile: View {
     }
 }
 
-/// Between the numbers and the list. The tabs share the full width with the settings button.
-struct TabBar: View {
+/// The name, and the two things that are not a tab: keeping the Mac awake, and the settings.
+struct TopLine: View {
     let model: AppModel
+    #if DEBUG
+    /// Pictures of the button while it is on show its tooltip too.
+    @State private var overCup = ProcessInfo.processInfo.environment["HEADROOM_AWAKE"] != nil
+    #else
+    @State private var overCup = false
+    #endif
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 0) {
-                ForEach([Screen.memory, .cpu, .storage, .cleanup], id: \.self) { screen in
-                    let on = model.screen == screen
-                    Button { model.screen = screen } label: {
-                        Text(screen.rawValue)
-                            .fontWeight(.medium)
-                            .foregroundStyle(on ? Color.ink : .softInk)
-                            .frame(maxWidth: .infinity, minHeight: 26)
-                            .background { if on { selection(.rect(cornerRadius: 7)) } }
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
+            Text("Headroom").font(.system(size: 14, weight: .semibold))
+            Spacer(minLength: 8)
+            let awake = model.awake != nil
+            Button { model.toggleAwake() } label: {
+                Image(systemName: awake ? "cup.and.saucer.fill" : "cup.and.saucer").font(.system(size: 13, weight: .medium))
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(awake ? Color.onAccent : .ink)
+                    .frame(width: 30, height: 30)
+                    .background(awake ? Color.fill : .tile, in: .circle)
+                    .contentShape(.circle)
+                    .animation(Motion.move, value: awake)
+            }
+            .buttonStyle(PressStyle())
+            .onHover { overCup = $0 }
+            // Drawn here, because the tooltip of macOS comes late and says nothing about the state at a glance.
+            // It ends at the right edge of the line, so long words stay inside the panel.
+            .overlay(alignment: .topTrailing) {
+                if overCup {
+                    Text(model.awake ?? "Keep awake")
+                        .font(.system(size: 11, weight: .medium))
+                        .fixedSize()
+                        .padding(.horizontal, 9)
+                        .frame(height: 24)
+                        .background(Color.tip, in: .rect(cornerRadius: 8))
+                        .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
+                        .offset(x: 38, y: 35)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
             }
-            .padding(2)
-            .background(Color.card, in: .rect(cornerRadius: 9))
-            let on = model.screen == .settings
+            .animation(Motion.fade, value: overCup)
+            .accessibilityLabel("Keep awake")
+            .accessibilityValue(model.awake ?? "Off")
+            let settings = model.screen == .settings
             Button { model.screen = .settings } label: {
-                Image(systemName: "gearshape").font(.system(size: 14, weight: .medium)).foregroundStyle(on ? Color.ink : .softInk)
+                Image(systemName: "gearshape").font(.system(size: 14, weight: .medium)).foregroundStyle(settings ? Color.ink : .softInk)
+                    .rotationEffect(.degrees(settings && Motion.isOn ? 60 : 0))
                     .frame(width: 30, height: 30)
-                    .background { if on { selection(.circle) } }
+                    .background { if settings { Circle().selected().transition(.opacity) } }
                     .contentShape(.circle)
+                    .animation(Motion.move, value: settings)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .help("Settings")
             .accessibilityLabel("Settings")
-            .accessibilityAddTraits(on ? .isSelected : [])
+            .accessibilityAddTraits(settings ? .isSelected : [])
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 18)
+        .padding(.trailing, 14)
         .padding(.top, 12)
     }
+}
 
-    private func selection(_ shape: some Shape) -> some View {
-        shape.fill(Color.selection).shadow(color: .black.opacity(0.18), radius: 1, y: 1)
+/// The title of a page that opened from another one, and the way back.
+struct BackBar: View {
+    let title: String
+    var detail: String?
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: action) {
+                Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
+                    .frame(width: 28, height: 28).glass(.circle).contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("[", modifiers: .command)
+            .help("Back")
+            .accessibilityLabel("Back")
+            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 8)
+            if let detail { Text(detail).foregroundStyle(Color.softInk).monospacedDigit() }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+}
+
+private extension Shape {
+    /// Behind the open settings.
+    func selected() -> some View {
+        fill(Color.selection).shadow(color: .black.opacity(0.18), radius: 1, y: 1)
     }
 }
 
@@ -171,7 +231,9 @@ struct PillStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 34)
             .foregroundStyle(filled && enabled ? AnyShapeStyle(Color.onAccent) : AnyShapeStyle(enabled ? Color.ink : .softInk))
             .glass(.capsule, tint: filled && enabled ? .fill.opacity(0.88) : nil)
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(configuration.isPressed && Motion.isOn ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
             .contentShape(.capsule)
     }
 }

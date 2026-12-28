@@ -8,7 +8,51 @@ import SwiftUI
 @MainActor
 enum DebugSnapshots {
     /// Clicks elsewhere must not end a measurement.
-    nonisolated static var keepsOpen: Bool { ProcessInfo.processInfo.environment["HEADROOM_SNAPSHOTS"] != nil }
+    nonisolated static var keepsOpen: Bool { ["HEADROOM_SNAPSHOTS", "HEADROOM_AWAY"].contains { ProcessInfo.processInfo.environment[$0] != nil } }
+
+    /// Pictures for the README show only made-up data and take no keys from the user.
+    nonisolated static var forReadme: Bool { ProcessInfo.processInfo.environment["HEADROOM_README"] != nil }
+
+    /// The home list, the clipboard history and the emoji, over the same colors as the panel.
+    private static func readme(_ picker: PickerProcess, _ kind: PickerKind, _ folder: String) async {
+        // Without a folder of its own this would add the examples to the real history.
+        guard ProcessInfo.processInfo.environment["HEADROOM_SUPPORT"] != nil else { print("set HEADROOM_SUPPORT"); return NSApplication.shared.terminate(nil) }
+        if var store = try? SnippetStore(defaults: UserDefaults(suiteName: "headroom-readme")!), store.snippets.isEmpty { for snippet in Example.snippets { try? store.save(snippet) } }
+        if kind == .clipboard, let store = try? ClipStore(), (try? store.clips())?.isEmpty == true {
+            for (place, text) in Example.clips.enumerated() {
+                guard let content = ClipContent([[ClipContent.text: Data(text.utf8)]]) else { continue }
+                try? store.add(content, app: text.hasPrefix("http") ? "com.apple.Safari" : "com.apple.Notes", date: Date().addingTimeInterval(Double(place - 20) * 60))
+            }
+            let icon = URL(filePath: #filePath).appending(path: "../../../docs/images/icon.png").standardized
+            if let data = try? Data(contentsOf: icon), let content = ClipContent([[ClipContent.png: data]]) { try? store.add(content, app: "com.apple.Photos") }
+        }
+        let window = picker.window(kind)
+        window.appearance = NSAppearance(named: .darkAqua)
+        switch kind {
+        case .clipboard: picker.clipboard.open()
+        case .emoji: picker.emoji.open(); picker.emoji.search = "party"
+        case .apps: picker.apps.open()
+        case .snippets: picker.snippets.open()
+        case .awake: picker.awake.open()
+        }
+        let frame = window.frame.insetBy(dx: -20, dy: -20)
+        let backdrop = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        backdrop.level = .init(NSWindow.Level.popUpMenu.rawValue - 1)
+        backdrop.ignoresMouseEvents = true
+        backdrop.contentView = NSHostingView(rootView: LinearGradient(colors: readmeColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+        backdrop.orderFrontRegardless()
+        window.orderFrontRegardless()
+        await pause(1.2)
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        let top = (NSScreen.screens.first?.frame.maxY ?? 0) - frame.maxY
+        if let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+            let image = unsafeBitCast(symbol, to: Capture.self)(CGRect(x: frame.minX, y: top, width: frame.width, height: frame.height), 1, 0, 0)?.takeRetainedValue() {
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/\(kind).png"))
+        }
+        NSApplication.shared.terminate(nil)
+    }
+
+    private static let readmeColors = [Color(red: 0.80, green: 0.52, blue: 0.38), Color(red: 0.42, green: 0.29, blue: 0.30), Color(red: 0.16, green: 0.15, blue: 0.19)]
 
     static func runIfAsked(_ panel: PanelProcess) {
         guard let folder = ProcessInfo.processInfo.environment["HEADROOM_SNAPSHOTS"] else { return }
@@ -22,7 +66,7 @@ enum DebugSnapshots {
             try? await Task.sleep(for: .seconds(1))
             if part == "actions" { return await actions(panel) }
             if part == "glass" { return await glass(panel, folder) }
-            let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: 360, height: 500), styleMask: .borderless, backing: .buffered, defer: false)
+            let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -4000, y: 0), size: PanelView.size), styleMask: .borderless, backing: .buffered, defer: false)
             window.contentView = NSHostingView(rootView: PanelView(model: model).background(Color(nsColor: .windowBackgroundColor)))
             window.orderFrontRegardless()
             @MainActor func save(_ name: String) async {
@@ -36,6 +80,19 @@ enum DebugSnapshots {
             }
             window.appearance = NSAppearance(named: .darkAqua)
             model.panelVisible = true
+            if part == "top" {
+                await save("top")
+                window.appearance = NSAppearance(named: .aqua)
+                await save("top-light")
+                return NSApplication.shared.terminate(nil)
+            }
+            if part == "settings" {
+                model.screen = .settings
+                await save("settings")
+                model.picker.recording = .clipboard
+                await save("settings-recording")
+                return NSApplication.shared.terminate(nil)
+            }
             if part == "storage" {
                 let start = Date()
                 model.screen = .storage
@@ -117,6 +174,116 @@ enum DebugSnapshots {
         }
     }
 
+    /// Pictures of every page of the welcome window, drawn off the screen so they take no keys from the user.
+    /// `HEADROOM_SNAPSHOTS=<folder> .build/debug/HeadroomPanel --welcome`
+    static func runIfAsked(_ welcome: WelcomeProcess) -> Bool {
+        guard let folder = ProcessInfo.processInfo.environment["HEADROOM_SNAPSHOTS"] else { return false }
+        let model = welcome.model, size = WelcomeScreen.size
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: WelcomeScreen(model: model).frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
+        window.orderFrontRegardless()
+        @MainActor func save(_ name: String) async {
+            try? await Task.sleep(for: .milliseconds(700))
+            guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
+        }
+        Task {
+            for (look, name) in [(NSAppearance.Name.darkAqua, "dark"), (.aqua, "light")] {
+                window.appearance = NSAppearance(named: look)
+                model.pretend(allowed: false)
+                for page in WelcomeModel.Page.allCases {
+                    model.page = page
+                    await save("welcome-\(name)-\(page.rawValue)-\(page)")
+                }
+                model.pretend(allowed: true)
+                model.page = .permissions
+                await save("welcome-\(name)-2-permissions-allowed")
+            }
+            NSApplication.shared.terminate(nil)
+        }
+        return true
+    }
+
+    /// `HEADROOM_FIND=<text>` prints what the home list finds for it. It opens no window, so it takes no keys from the user.
+    static func findIfAsked() -> Bool {
+        guard let search = ProcessInfo.processInfo.environment["HEADROOM_FIND"] else { return false }
+        let model = AppsModel()
+        model.prepare()
+        model.search = search
+        for entry in model.entries.prefix(5) { print(entry.title, entry.detail ?? "-") }
+        return true
+    }
+
+    /// Pictures of a picker. `HEADROOM_SUPPORT=<folder>` uses other data than the real one.
+    static func runIfAsked(_ picker: PickerProcess, _ kind: PickerKind) {
+        guard let folder = ProcessInfo.processInfo.environment["HEADROOM_SNAPSHOTS"] else { return }
+        setvbuf(stdout, nil, _IONBF, 0)
+        if forReadme { Task { await readme(picker, kind, folder) }; return }
+        let window = picker.window(kind)
+        func save(_ name: String) async {
+            await pause(0.8)
+            typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+            guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+                let image = unsafeBitCast(symbol, to: Capture.self)(.null, 8, UInt32(window.windowNumber), 1)?.takeRetainedValue()
+            else { return print(name, "no picture") }
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
+        }
+        Task {
+            for (look, name) in [(NSAppearance.Name.darkAqua, "dark"), (.aqua, "light")] {
+                window.appearance = NSAppearance(named: look)
+                switch kind {
+                case .clipboard:
+                    picker.clipboard.open()
+                    for place in picker.clipboard.clips.prefix(4).indices {
+                        picker.clipboard.select(place)
+                        await save("clipboard-\(name)-\(place)")
+                    }
+                    picker.clipboard.search = "no such thing"
+                    await save("clipboard-\(name)-none")
+                case .emoji:
+                    picker.emoji.open()
+                    await save("emoji-\(name)")
+                    picker.emoji.search = "happy"
+                    picker.emoji.move(rows: 1)
+                    await save("emoji-\(name)-search")
+                case .apps, .awake:
+                    let model: EntryModel = kind == .apps ? picker.apps : picker.awake
+                    model.open()
+                    await save("\(kind)-\(name)")
+                    for search in kind == .apps ? ["vsc", "awake 2h"] : ["mon-fri 9-17", "while", "what keeps", "options"] {
+                        model.search = search
+                        await save("\(kind)-\(name)-\(search.prefix(5))")
+                    }
+                case .snippets:
+                    picker.snippets.open()
+                    await save("snippets-\(name)")
+                    picker.snippets.edit(Snippet(name: "Reply", text: "Hi {cursor},\n\nThanks for the update.\n\nBest regards", keyword: "!reply"))
+                    await save("snippets-\(name)-form")
+                    picker.snippets.cancel()
+                }
+            }
+            NSApplication.shared.terminate(nil)
+        }
+    }
+
+    /// `HEADROOM_CHOOSE=<search>` picks the first match, to test what happens then.
+    static func chooseIfAsked(_ picker: PickerProcess, _ kind: PickerKind) {
+        guard let search = ProcessInfo.processInfo.environment["HEADROOM_CHOOSE"] else { return }
+        Task {
+            await pause(0.6)
+            switch kind {
+            case .clipboard: picker.clipboard.search = search; picker.clipboard.chooseSelected(.paste)
+            case .emoji: picker.emoji.search = search; picker.emoji.chooseSelected()
+            case .snippets: picker.snippets.search = search; picker.snippets.choose()
+            case .apps, .awake:
+                let model: EntryModel = kind == .apps ? picker.apps : picker.awake
+                model.search = search
+                model.run(0)
+            }
+        }
+    }
+
     /// Pictures of the real window. Glass needs something behind it, so this shows its own backdrop there.
     private static func glass(_ panel: PanelProcess, _ folder: String) async {
         let model = panel.model
@@ -148,7 +315,7 @@ enum DebugSnapshots {
             backdrop.orderFrontRegardless()
         }
         if ProcessInfo.processInfo.environment["HEADROOM_README"] != nil {
-            gradient([Color(red: 0.80, green: 0.52, blue: 0.38), Color(red: 0.42, green: 0.29, blue: 0.30), Color(red: 0.16, green: 0.15, blue: 0.19)])
+            gradient(readmeColors)
             model.showExample()
             model.screen = .memory
             await save("memory")
@@ -157,7 +324,6 @@ enum DebugSnapshots {
             model.screen = .storage
             await save("storage")
             model.screen = .cleanup
-            for _ in 0..<60 where model.cleanupItems == nil || model.findingCleanup { await pause(0.5) }
             await save("clean-up")
             if let item = model.cleanupItems?.first(where: { $0.safety == .finishedWorktree && $0.usedBy == nil }) { model.toggleGroup(item.path) }
             await save("details")

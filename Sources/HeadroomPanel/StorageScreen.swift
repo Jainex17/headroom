@@ -6,7 +6,7 @@ struct StorageScreen: View {
 
     var body: some View {
         let folder = model.currentFolder
-        if let folder { folderBar(folder) }
+        if let folder { BackBar(title: folder.name, detail: Format.disk(folder.size)) { model.openFolders.removeLast() } }
         if let progress = model.scanProgress, model.scan == nil {
             VStack(spacing: 10) {
                 ProgressView()
@@ -28,7 +28,7 @@ struct StorageScreen: View {
                         }
                         .card()
                     } else {
-                        SectionTitle(title: "Scanned \(scan.date.formatted(.relative(presentation: .named)))")
+                        SectionTitle(title: "Scanned \(scan.date.formatted(.relative(presentation: .named)))", top: 6)
                             .overlay(alignment: .trailing) {
                                 HStack(spacing: 4) {
                                     if model.scanProgress != nil {
@@ -39,7 +39,6 @@ struct StorageScreen: View {
                                     }
                                 }
                                 .padding(.trailing, 6)
-                                .padding(.top, 8)
                             }
                         VStack(spacing: 0) {
                             Rows(scan.roots.filter { $0.size >= 100_000_000 }) { row($0, isRoot: true) }
@@ -49,31 +48,13 @@ struct StorageScreen: View {
                         if !model.hasFullDiskAccess { accessHint }
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
+                .padding(.bottom, 4)
             }
+            .listArea(gap: folder == nil ? 8 : 0)
             .id(model.openFolders.last ?? "")
         } else {
             Button("Scan my Mac") { model.startScan() }.buttonStyle(PillStyle()).frame(width: 160).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private func folderBar(_ folder: StorageNode) -> some View {
-        HStack(spacing: 10) {
-            Button { model.openFolders.removeLast() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
-                    .frame(width: 28, height: 28).glass(.circle).contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut("[", modifiers: .command)
-            .help("Back")
-            .accessibilityLabel("Back")
-            Text(folder.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 8)
-            Text(Format.disk(folder.size)).foregroundStyle(Color.softInk).monospacedDigit()
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
     }
 
     private func row(_ node: StorageNode, isRoot: Bool = false) -> some View {

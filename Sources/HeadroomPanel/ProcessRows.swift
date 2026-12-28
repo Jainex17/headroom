@@ -52,7 +52,7 @@ struct GroupRow: View {
         let quit = { (force: Bool) in
             if group.canQuit { model.askToQuit(group, force: force) } else if let single { model.askToQuit(single, force: force) }
         }
-        Row(title: isSystem ? "macOS" : group.name, subtitle: subtitle(single, isSystem), inline: true, action: single == nil ? action : nil) {
+        Row(title: isSystem ? "macOS" : group.name, subtitle: subtitle(single, isSystem), inline: true, quiet: true, action: single == nil ? action : nil) {
             if let bundle = group.bundlePath {
                 AppIcon(path: bundle)
             } else {
@@ -98,7 +98,7 @@ struct QuitValue: View {
         case .idle:
             ZStack(alignment: .trailing) {
                 Text(value).opacity(shows ? 0 : 1)
-                if shows { Button("Quit") { quit(false) }.buttonStyle(SmallStyle()).help("Quit \(name)") }
+                if shows { Button("Quit") { quit(false) }.buttonStyle(SmallStyle()).help("Quit \(name)").transition(.opacity) }
             }
         }
     }

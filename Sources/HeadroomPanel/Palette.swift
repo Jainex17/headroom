@@ -10,6 +10,8 @@ extension Color {
     static let tile = pair(0x1F1C1A, 0xFFFFFF, alpha: (0.1, 0.13))
     /// The open tab.
     static let selection = pair(0xFFFFFF, 0x55524F)
+    /// A tooltip, which lies over cards and must not look like one.
+    static let tip = pair(0xFFFFFF, 0x4A4744)
     /// Text, less important text, and small arrows.
     static let ink = pair(0x1F1C1A, 0xF4F1EE)
     static let softInk = pair(0x1F1C1A, 0xF4F1EE, alpha: (0.7, 0.62))
