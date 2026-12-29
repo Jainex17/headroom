@@ -86,6 +86,14 @@ Moving the folder to the Trash keeps the branch and Git's notes, so "Put Back" m
 - A keyword that starts with a letter must start a word.
 - `⌘S` in the clipboard history opens the form with the text of the clip. Escape there leads back to the history. After saving, the list shows the new snippet, and Escape leads back from there. A draft that was still open waits, and is in the form again the next time the snippets window opens.
 
+## Answers, ports and uninstalling
+
+- `Answer` reads a search as a sum, a change of units or a time in another place. It returns nothing unless the whole text makes sense, so names such as "7-zip" find apps as usual. It has its own unit table, because the values in Foundation are rounded.
+- `Ports` asks macOS for the open sockets of your processes when the search starts with `:` or `port`, and again every 0.7 seconds while that list is open.
+- `AppRemoval` looks only at items directly in the Library folders where apps must use their identifier or name. It opens `PathGuard` for these items of one app, and for nothing else. A file that also fits an installed app with a longer identifier is left out.
+- The app quits first and moves first. Its files follow only when that worked.
+- `HEADROOM_UNINSTALL=<app>` prints what an uninstall would take and moves nothing.
+
 ## Keeping the Mac awake
 
 - The menu bar part holds a power assertion, the same thing `caffeinate` uses, without another process. macOS drops it if Headroom quits.

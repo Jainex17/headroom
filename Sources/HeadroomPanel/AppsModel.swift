@@ -7,6 +7,12 @@ final class AppsModel: EntryModel {
     private struct App { let name: String, path: String }
     private var apps: [App] = []
     private var snippets: [Snippet] = []
+    private var removable: Set<String> = []
+    private var ports: [PortUser] = []
+    /// When a program on a port was asked to quit.
+    private var quitting: [String: Date] = [:]
+    /// One Return quits a tool on the port that was typed in full. A whole app, or something from the longer list, needs a second one.
+    private var asked: (id: String, search: String)?
     private static let uses = "launches"
     /// What was opened last, the newest first.
     private static let recent = "recentEntries", recentCount = 6
@@ -15,6 +21,9 @@ final class AppsModel: EntryModel {
 
     override func prepare() {
         apps = Self.findApps()
+        removable = Set(apps.map(\.path).filter { InstalledApp.isRemovable($0) })
+        quitting = [:]
+        asked = nil
         snippets = (try? SnippetStore().snippets) ?? []
     }
 
@@ -53,7 +62,12 @@ final class AppsModel: EntryModel {
         let uses = UserDefaults.standard.dictionary(forKey: Self.uses) as? [String: Int] ?? [:]
         var all = commands
         all += apps.map { app in
-            Entry(id: app.path, title: app.name, icon: .app(app.path)) { [weak self] in self?.launch(app) }
+            var entry = Entry(id: app.path, title: app.name, icon: .app(app.path)) { [weak self] in self?.launch(app) }
+            if removable.contains(app.path) {
+                entry.removeVerb = "Uninstall"
+                entry.remove = { [weak self] in self?.done?(.uninstall(app.path)) }
+            }
+            return entry
         }
         // "snippet" lists them all and "snippet mail" some of them. Fewer letters would put them among the apps with S.
         let asksForSnippets = search.count >= 3 && "snippets".hasPrefix(search.lowercased().prefix { $0 != " " })
@@ -80,8 +94,19 @@ final class AppsModel: EntryModel {
         if let request = AwakeRequest(search), ["awake", "coffee", "caffeinate", "keep"].contains(where: { search.lowercased().hasPrefix($0) }), let entry = AwakeModel.entry(for: request, done: { [weak self] in self?.done?(.hide) }) {
             return [entry]
         }
+        if let digits = Ports.request(search) { return portEntries(digits) }
+        if let name = search.lowercased().wholeMatch(of: /uninstall\s+(.+)/)?.1 {
+            return apps.filter { removable.contains($0.path) }.compactMap { app in Match.rank(String(name), in: app.name).map { (rank: $0, app: app) } }.sorted { $0.rank < $1.rank }
+                .map { found in Entry(id: found.app.path, title: "Uninstall \(found.app.name)", icon: .app(found.app.path), verb: "Review") { [weak self] in self?.done?(.uninstall(found.app.path)) } }
+        }
+        let answers = Answer(search).map { answer in
+            [Entry(id: "answer", title: answer.text, detail: search, icon: .symbol("equal"), verb: "Copy") { [weak self] in
+                Clipboard.write([[ClipContent.text: Data(answer.copy.utf8)]])
+                self?.done?(.hide)
+            }]
+        } ?? []
         // The best match first, then what is used most.
-        return all.enumerated().compactMap { place, entry in
+        return answers + all.enumerated().compactMap { place, entry in
             let inText = search.count >= 3 && entry.text.localizedCaseInsensitiveContains(search) ? 5 : nil
             let rank = ([entry.title] + entry.aliases).compactMap { Match.rank(search, in: $0) }.min() ?? inText
             return rank.map { (rank: $0, uses: uses[entry.id] ?? 0, place: place, entry: entry) }
@@ -94,6 +119,7 @@ final class AppsModel: EntryModel {
         [
             command(.clipboard, "Clipboard history", "doc.on.clipboard"), command(.emoji, "Emoji", "face.smiling"),
             command(.snippets, "Snippets", "text.quote"), command(.awake, "Keep awake", "cup.and.saucer", detail: AwakeModel.status, aliases: ["Caffeinate for", "Coffee", "Decaffeinate"]),
+            command(.uninstall, "Uninstall an app", "trash", aliases: ["Remove an app"]),
         ]
     }
 
@@ -102,6 +128,63 @@ final class AppsModel: EntryModel {
             Self.count(kind.rawValue)
             self?.done?(.show(kind))
         }
+    }
+
+    // MARK: Ports
+
+    /// A server that starts or quits while the list is open shows up in it.
+    override func reload() {
+        guard Ports.request(search) != nil else { return }
+        ports = []
+        arrange()
+    }
+
+    private func portEntries(_ digits: String) -> [Entry] {
+        if ports.isEmpty { ports = Ports.inUse() }
+        let fits = Ports.matching(digits, in: ports)
+        var all = fits.map(entry)
+        // Four digits are a whole question, "30" may still become 3000.
+        if let port = UInt16(digits), port > 0, digits.count >= 4 || all.isEmpty, !fits.contains(where: { $0.port == port }) {
+            all.insert(Entry(id: "free", title: "Port \(port) is free", detail: "No program of yours uses it", icon: .symbol("checkmark"), verb: "Close") { [weak self] in self?.done?(.hide) }, at: 0)
+        }
+        return all
+    }
+
+    private func entry(_ user: PortUser) -> Entry {
+        let process = user.process
+        let bundle = ProcessRules.bundlePath(of: process.path)
+        let name = bundle.map { String(($0 as NSString).lastPathComponent.dropLast(4)) } ?? process.name
+        // macOS uses 5000 and 7000 itself, which surprises many developers.
+        let what = name == "ControlCenter" || name == "Control Center" ? "AirPlay Receiver of macOS" : Format.detail(of: process)
+        var detail = ["Port \(user.port)", what].compactMap(\.self).joined(separator: ", ")
+        let since = quitting[user.id].map { Date().timeIntervalSince($0) }
+        if let since { detail = since < 3 ? "Port \(user.port), quitting" : "Port \(user.port), still runs" }
+        if let asked, asked == (user.id, search) { detail = "Press Return again to quit \(name)" }
+        var entry = Entry(id: user.id, title: name, detail: detail, icon: bundle.map(Entry.Icon.app) ?? .symbol(process.canQuit ? "terminal" : "apple.logo"), verb: process.canQuit ? "Quit" : "Belongs to macOS") { [weak self] in
+            self?.quit(user, bundle)
+        }
+        if let since, since >= 3 {
+            entry.removeVerb = "Force quit"
+            entry.remove = { [weak self] in
+                _ = ProcessKiller.quit(process, force: true)
+                self?.reload()
+            }
+        }
+        return entry
+    }
+
+    private func quit(_ user: PortUser, _ bundle: String?) {
+        guard user.process.canQuit else { return NSSound.beep() }
+        let isExact = Ports.request(search) == String(user.port)
+        if bundle != nil || !isExact, asked.map({ $0 == (user.id, search) }) != true {
+            asked = (user.id, search)
+            return arrange()
+        }
+        asked = nil
+        let app = bundle.flatMap { path in NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == path } }
+        if let app { app.terminate() } else { _ = ProcessKiller.quit(user.process, force: false) }
+        quitting[user.id] = Date()
+        arrange()
     }
 
     private static func count(_ id: String) {

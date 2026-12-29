@@ -31,6 +31,9 @@ public struct Trasher: Sendable {
         self.move = move
     }
 
+    /// Where the app notes what it moved.
+    public static var standardLog: URL { SupportFolder.url.appending(path: "trash-log.tsv") }
+
     public static let moveToTrash: Move = { url in
         var result: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &result)

@@ -4,7 +4,7 @@ import HeadroomCore
 import SwiftUI
 
 /// The windows a shortcut opens. The names are also in the menu bar part and in the settings.
-enum PickerKind: String, CaseIterable { case clipboard, emoji, apps, snippets, awake }
+enum PickerKind: String, CaseIterable { case clipboard, emoji, apps, snippets, awake, uninstall }
 
 struct KeyPress {
     let code: Int
@@ -43,6 +43,8 @@ enum PickerResult {
     case show(PickerKind)
     /// Open the form for a new snippet with this text.
     case newSnippet(String)
+    /// Show what goes with the app at this path.
+    case uninstall(String)
     /// Close the window, then do this in the app below.
     case insert(@MainActor () async -> Void)
 }
@@ -64,6 +66,7 @@ final class PickerProcess: NSObject, NSApplicationDelegate {
     let apps = AppsModel()
     let snippets = SnippetsModel()
     let awake = AwakeModel()
+    let uninstall = UninstallModel()
     private var windows: [PickerKind: GlassWindow] = [:]
     private var input: DispatchSourceRead?
     private var pressure: DispatchSourceMemoryPressure?
@@ -83,6 +86,7 @@ final class PickerProcess: NSObject, NSApplicationDelegate {
         case .apps: apps
         case .snippets: snippets
         case .awake: awake
+        case .uninstall: uninstall
         }
     }
 
@@ -104,7 +108,7 @@ final class PickerProcess: NSObject, NSApplicationDelegate {
 
         let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         pressure.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { if let self, !self.isOpen, !self.isBusy { NSApplication.shared.terminate(nil) } }
+            MainActor.assumeIsolated { if let self, !self.isOpen, !self.isBusy, !self.uninstall.isMoving { NSApplication.shared.terminate(nil) } }
         }
         pressure.activate()
         self.pressure = pressure
@@ -114,6 +118,7 @@ final class PickerProcess: NSObject, NSApplicationDelegate {
         apps.done = done
         snippets.done = done
         awake.done = done
+        uninstall.done = done
         show(kind)
         #if DEBUG
         DebugSnapshots.runIfAsked(self, kind)
@@ -129,6 +134,7 @@ final class PickerProcess: NSObject, NSApplicationDelegate {
         case .apps: GlassWindow(size: EntryPicker.size, content: EntryPicker(model: apps))
         case .snippets: GlassWindow(size: SnippetsPicker.size, content: SnippetsPicker(model: snippets))
         case .awake: GlassWindow(size: EntryPicker.size, content: EntryPicker(model: awake))
+        case .uninstall: GlassWindow(size: EntryPicker.size, content: EntryPicker(model: uninstall))
         }
         windows[kind] = window
         return window
@@ -148,6 +154,8 @@ final class PickerProcess: NSObject, NSApplicationDelegate {
         quitting?.cancel()
         quitting = Task {
             try? await Task.sleep(for: wait)
+            // A move to the Trash finishes first.
+            while !Task.isCancelled, uninstall.isMoving { try? await Task.sleep(for: .seconds(1)) }
             if !Task.isCancelled { NSApplication.shared.terminate(nil) }
         }
     }
@@ -196,9 +204,13 @@ final class PickerProcess: NSObject, NSApplicationDelegate {
             snippets.incoming = text
             return change(to: .snippets, back: back + [kind])
         }
+        if case .uninstall(let path) = result {
+            uninstall.incoming = path
+            return change(to: .uninstall, back: back + [kind])
+        }
         hide()
         switch result {
-        case .hide, .show, .newSnippet: break
+        case .hide, .show, .newSnippet, .uninstall: break
         case .insert(let action):
             guard Keyboard.isAllowed else { return }
             isBusy = true

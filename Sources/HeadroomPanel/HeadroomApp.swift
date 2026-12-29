@@ -10,7 +10,7 @@ enum HeadroomPanel {
     static func main() {
         let arguments = CommandLine.arguments
         #if DEBUG
-        if DebugSnapshots.findIfAsked() { return }
+        if DebugSnapshots.findIfAsked() || DebugSnapshots.uninstallIfAsked() { return }
         #endif
         if arguments.count >= 2, arguments[1] == "--welcome" {
             delegate = WelcomeProcess(first: arguments.dropFirst(2).first == "first")

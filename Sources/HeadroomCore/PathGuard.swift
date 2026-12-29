@@ -12,8 +12,11 @@ public struct PathGuard: Sendable {
     private let device: Int32?
     private let catalogue: Set<String>
     private let ownBundle: String
+    /// While this app is being removed, its own files in the Library may go too.
+    private let removing: InstalledApp?
 
-    public init(home: String = NSHomeDirectory(), ownBundle: String = Bundle.main.bundlePath) {
+    public init(home: String = NSHomeDirectory(), ownBundle: String = Bundle.main.bundlePath, removing: InstalledApp? = nil) {
+        self.removing = removing
         self.home = Self.resolve(home) ?? home
         device = FileIdentity.read(self.home)?.device
         catalogue = Set(CleanupCatalogue.rules.map { $0.path.lowercased() })
@@ -67,6 +70,7 @@ public struct PathGuard: Sendable {
     private func checkLibrary(_ parts: [String]) -> Verdict {
         if parts.count >= 3, ["caches", "logs"].contains(parts[1]), !parts[2].hasPrefix("com.apple.") { return .allowed }
         if parts.count >= 5, Array(parts[1...3]) == ["developer", "xcode", "deriveddata"] { return .allowed }
+        if let removing, AppRemoval.owner(of: parts, app: removing) != nil { return .allowed }
         return .refused("Apps keep their data here. Remove it from the app itself, or in Finder if you are sure.")
     }
 

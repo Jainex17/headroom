@@ -34,7 +34,11 @@ enum DebugSnapshots {
         case .apps: picker.apps.open()
         case .snippets: picker.snippets.open()
         case .awake: picker.awake.open()
+        case .uninstall:
+            picker.uninstall.incoming = ProcessInfo.processInfo.environment["HEADROOM_APP"]
+            picker.uninstall.open()
         }
+        if let search = ProcessInfo.processInfo.environment["HEADROOM_SEARCH"], kind == .apps { picker.apps.search = search }
         let frame = window.frame.insetBy(dx: -20, dy: -20)
         let backdrop = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         backdrop.level = .init(NSWindow.Level.popUpMenu.rawValue - 1)
@@ -211,7 +215,32 @@ enum DebugSnapshots {
         let model = AppsModel()
         model.prepare()
         model.search = search
-        for entry in model.entries.prefix(5) { print(entry.title, entry.detail ?? "-") }
+        for entry in model.entries.prefix(5) { print(entry.title, "|", entry.detail ?? "-", "|", entry.verb, entry.removeVerb ?? "") }
+        return true
+    }
+
+    /// `HEADROOM_UNINSTALL=<app>` prints what goes with an app. With `HEADROOM_UNINSTALL_NOW` it also moves it to the Trash. It opens no window.
+    static func uninstallIfAsked() -> Bool {
+        guard let path = ProcessInfo.processInfo.environment["HEADROOM_UNINSTALL"] else { return false }
+        setvbuf(stdout, nil, _IONBF, 0)
+        let model = UninstallModel()
+        func show() {
+            print("[\(model.prompt)]", model.commit?.title ?? model.emptyHint)
+            for entry in model.entries { print(" ", entry.section ?? "-", "|", entry.title, "|", entry.detail ?? "-", "|", entry.value ?? "-", "|", entry.icon) }
+        }
+        model.incoming = path
+        model.open()
+        Task {
+            while model.commit == nil { await pause(0.05) }
+            show()
+            if ProcessInfo.processInfo.environment["HEADROOM_UNINSTALL_NOW"] != nil {
+                model.commit?.action()
+                while model.isMoving { await pause(0.1) }
+                show()
+            }
+            exit(0)
+        }
+        NSApplication.shared.run()
         return true
     }
 
@@ -247,6 +276,7 @@ enum DebugSnapshots {
                     picker.emoji.search = "happy"
                     picker.emoji.move(rows: 1)
                     await save("emoji-\(name)-search")
+                case .uninstall: break
                 case .apps, .awake:
                     let model: EntryModel = kind == .apps ? picker.apps : picker.awake
                     model.open()
@@ -276,6 +306,7 @@ enum DebugSnapshots {
             case .clipboard: picker.clipboard.search = search; picker.clipboard.chooseSelected(.paste)
             case .emoji: picker.emoji.search = search; picker.emoji.chooseSelected()
             case .snippets: picker.snippets.search = search; picker.snippets.choose()
+            case .uninstall: break
             case .apps, .awake:
                 let model: EntryModel = kind == .apps ? picker.apps : picker.awake
                 model.search = search
