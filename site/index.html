@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Headroom, a Mac menu bar app for memory, CPU and disk</title>
+  <meta name="description" content="Headroom is a small Mac menu bar app that shows what uses your memory, CPU and disk, and cleans up what you do not need. Free and open source.">
+  <meta name="theme-color" content="#cf6b3b">
+  <meta property="og:title" content="Headroom">
+  <meta property="og:description" content="See what fills your Mac, and clear it out. A small menu bar app, free and open source.">
+  <link rel="icon" href="icon.png">
+  <script>
+    // Without WebGL the page stays a normal page with pictures.
+    try { if (document.createElement('canvas').getContext('webgl2')) document.documentElement.classList.add('solid') } catch (e) {}
+  </script>
+</head>
+<body>
+  <picture>
+    <source media="(max-aspect-ratio: 9/10)" srcset="poster/tall.webp"><source media="(max-aspect-ratio: 27/17)" srcset="poster/square.webp">
+    <img class="poster" src="poster/wide.webp" alt="" fetchpriority="high">
+  </picture>
+  <canvas aria-hidden="true"></canvas>
+  <header>
+    <a href="#top" class="brand" aria-label="Headroom, back to the top">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="1.5" y="1.5" width="21" height="21" rx="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path id="logo-body" fill="currentColor" d="M5 19V14Q5 10 9 10H15Q19 10 19 14V19Z"/></svg>
+      <span>Headroom</span>
+    </a>
+    <nav><button id="sound" aria-label="Sound" aria-pressed="false" title="Turn the sound on"><svg viewBox="0 0 256 256" width="21" height="21" fill="currentColor" aria-hidden="true"><path class="off" d="M56.88,31.93A12,12,0,1,0,39.12,48.07L64.51,76H32A20,20,0,0,0,12,96v64a20,20,0,0,0,20,20H75.88l68.75,53.47A12,12,0,0,0,164,224V185.44l35.12,38.63a12,12,0,0,0,17.76-16.14ZM36,100H68v56H36Zm104,99.46L92,162.13V106.24L140,159Zm-31-134a12,12,0,0,1,2.11-16.84l33.51-26.07A12,12,0,0,1,164,32V94.94a12,12,0,0,1-24,0V56.54l-14.15,11A12,12,0,0,1,109,65.44Zm74,49.35a12,12,0,0,1,18-15.85,44,44,0,0,1,5.55,50.21,12,12,0,0,1-21-11.55A19.67,19.67,0,0,0,188,128,20,20,0,0,0,183,114.79ZM252,128a84.18,84.18,0,0,1-19.11,53.35,12,12,0,1,1-18.53-15.25A60,60,0,0,0,212.73,88a12,12,0,1,1,17.88-16A83.87,83.87,0,0,1,252,128Z"/><path class="on" d="M157.27,21.22a12,12,0,0,0-12.64,1.31L75.88,76H32A20,20,0,0,0,12,96v64a20,20,0,0,0,20,20H75.88l68.75,53.47A12,12,0,0,0,164,224V32A12,12,0,0,0,157.27,21.22ZM36,100H68v56H36Zm104,99.46L92,162.13V93.87l48-37.33ZM212,128a44,44,0,0,1-11,29.11,12,12,0,1,1-18-15.88,20,20,0,0,0,0-26.43,12,12,0,0,1,18-15.86A43.94,43.94,0,0,1,212,128Zm40,0a83.87,83.87,0,0,1-21.39,56,12,12,0,0,1-17.89-16,60,60,0,0,0,0-80,12,12,0,1,1,17.88-16A83.87,83.87,0,0,1,252,128Z"/></svg></button><a href="https://github.com/Jainex17/headroom">GitHub</a><a href="#install" class="go">Install</a></nav>
+  </header>
+
+  <main id="top">
+    <section>
+      <div>
+        <h1>See what fills your Mac</h1>
+        <p>Headroom is a small menu bar app. The space above Buddy's head is the memory you have left.</p>
+      </div>
+      <div class="acts"><a href="#install" class="key">Install</a><a href="https://github.com/Jainex17/headroom" class="key quiet">GitHub</a></div>
+    </section>
+    <section>
+      <div>
+        <h2>One shortcut opens it all</h2>
+        <p>Open apps, paste from your clipboard history, expand snippets, find emoji, get quick answers and free a busy port.</p>
+      </div>
+      <div class="acts"><button class="key" data-do="1">Press ⌥Space</button></div>
+      <img class="plain" src="shots/apps.webp" width="1200" height="920" loading="lazy" alt="The list that Option Space opens">
+    </section>
+    <section>
+      <div>
+        <h2>See why your Mac runs hot</h2>
+        <p>Headroom names the app that keeps the CPU busy, and tells you when macOS slows down because of heat. Scroll faster and Buddy runs faster.</p>
+      </div>
+      <img class="plain" src="shots/cpu.webp" width="800" height="1160" loading="lazy" alt="The CPU tab shows which apps keep the Mac busy">
+    </section>
+    <section>
+      <div>
+        <h2>Quit unused apps and processes</h2>
+        <p>The ones you forgot about still take memory. Headroom lists them all, biggest first. Press a block to quit it.</p>
+      </div>
+      <div class="acts"><button class="key" data-do="3">Quit the biggest</button></div>
+      <img class="plain" src="shots/memory.webp" width="800" height="1160" loading="lazy" alt="The Memory tab lists apps by the memory they use">
+    </section>
+    <section>
+      <div>
+        <h2>Clean up without worry</h2>
+        <p>It finds old caches, unused packages and Git worktrees you already merged. They go to the Trash, so you can take them back. Anything in use stays locked.</p>
+      </div>
+      <img class="plain" src="shots/clean-up.webp" width="800" height="1160" loading="lazy" alt="The Clean up page with ticked items and a locked one">
+    </section>
+    <section>
+      <div>
+        <h2>Keep your Mac awake</h2>
+        <p>Type 2h, until 5pm or while Slack. The cup turns it on and off.</p>
+      </div>
+      <div class="acts"><button class="key" data-do="5">Press the cup</button></div>
+    </section>
+    <section id="install">
+      <h2>All of that fits in here</h2>
+      <p>The part that runs all day needs about 8 MB of memory. Headroom makes no network calls, and it is free and open source.</p>
+      <div class="cmd"><code id="command"><span>git clone https://github.com/Jainex17/headroom.git</span> <span>&amp;&amp; cd headroom</span> <span>&amp;&amp; ./scripts/install.sh</span></code><button id="copy" class="key">Copy</button></div>
+      <p class="small">Needs macOS 15 and the Swift 6 tools. Xcode is not needed. <a href="https://github.com/Jainex17/headroom#readme">Read the guide</a></p>
+      <p class="small credit">Music: <a href="https://incompetech.com">"Easy Lemon"</a> by Kevin MacLeod, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+    </section>
+  </main>
+  <p id="say" role="status"></p>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
