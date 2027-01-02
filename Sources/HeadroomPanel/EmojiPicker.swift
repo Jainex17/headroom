@@ -62,7 +62,7 @@ struct Emoji: Hashable, Sendable {
 
 @MainActor @Observable
 final class EmojiModel: PickerModel {
-    static let columns = 9
+    static let columns = 12
     enum Line: Identifiable {
         case title(String)
         /// `start` is the place of the first one in `shown`. The emoji are here too, because a line can be drawn
@@ -163,7 +163,9 @@ final class EmojiModel: PickerModel {
 }
 
 struct EmojiPicker: View {
-    static let size = NSSize(width: 420, height: 440)
+    /// The same as the list that opens it, so the window does not change its size on the way.
+    static let size = EntryPicker.size
+    private static let margin: CGFloat = 12
     @Bindable var model: EmojiModel
 
     var body: some View {
@@ -200,7 +202,7 @@ struct EmojiPicker: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, Self.margin)
             }
             .contentMargins(.vertical, 6, for: .scrollContent)
             .onChange(of: model.selected) { if let id = model.selectedLine { scroll.scrollTo(id) } }
@@ -211,7 +213,7 @@ struct EmojiPicker: View {
 
     private func cell(_ emoji: Emoji, at index: Int) -> some View {
         Text(model.text(emoji)).font(.system(size: 26)).fixedSize()
-            .frame(width: 44, height: 42)
+            .frame(width: (Self.size.width - Self.margin * 2) / CGFloat(EmojiModel.columns), height: 42)
             .background(.primary.opacity(index == model.selected ? 0.14 : 0), in: .rect(cornerRadius: 10))
             .contentShape(.rect)
             .onTapGesture { model.select(index); model.chooseSelected() }
