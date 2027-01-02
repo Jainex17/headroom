@@ -10,11 +10,6 @@
 </p>
 
 <p align="center">
-  <a href="docs/video/headroom.mp4"><img src="docs/video/preview.webp" width="800" alt="Headroom in use: quitting an app, cleaning up the disk, keeping the Mac awake, and pasting a snippet, a picture and an emoji"></a><br>
-  <a href="docs/video/headroom.mp4">Watch it with sound</a>
-</p>
-
-<p align="center">
   <img src="docs/images/memory.png" width="270" alt="The Memory tab in dark mode">
   <img src="docs/images/cpu.png" width="270" alt="The CPU tab">
   <img src="docs/images/storage.png" width="270" alt="The Disk tab">
@@ -32,7 +27,7 @@
   <img src="docs/images/emoji.png" width="410" alt="The emoji search">
 </p>
 
-The video is an animation made from the sizes, colors and icons of the app. The pictures are the app itself. Both show example data.
+The pictures are the app itself and show example data.
 
 ## What it does
 
