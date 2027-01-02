@@ -44,6 +44,9 @@ The pictures are the app itself and show example data.
 - **Clipboard history.** Lists what you copied: text, links, pictures and files. Type to search, press Return to paste, `⇧↩` to paste without the look (a setting swaps these two), or `⌘1` to `⌘9` for the first nine. `⌘S` makes a snippet from a text. It is off until you turn it on in the settings.
 - **Snippets.** Save a text once with a keyword such as `!email`. Type the keyword in any app and it turns into the text. A text can contain the clipboard, the date, the time or the place for the cursor. Snippets exported from Raycast can be imported.
 - **Keep awake.** Stops your Mac from sleeping until you turn it off, for a time, while an app runs, or every week. Type `2h`, `until 5pm`, `while Slack` or `mon-fri 9-17`. It can stop when you close the laptop, or keep running with the laptop closed until the battery is at 10%. Buddy's eyes are wide open while it is on. The cup at the top of the panel turns it on and off with one click. The list also shows what else keeps your Mac awake.
+- **Answers.** Type `20% off 150`, `72 f to c` or `3pm pst in ist`, and Return copies the result. It works without the internet, so it knows no currencies.
+- **Ports.** Type `:3000` to see which program uses that port, and Return quits it. `:` lists every port your programs use. A whole app, or a program from the longer list, quits only on a second Return.
+- **Uninstall.** Press `⌘⌫` on an app, or type `uninstall slack`. Headroom shows the app and the files it leaves behind. `⌘↩` moves them to the Trash.
 - **Emoji.** Finds emoji by name or meaning and types them into the app you are in. Your clipboard stays as it is.
 
 You can change the shortcut in the settings, and give each window one of its own.
@@ -58,7 +61,8 @@ On its first start Headroom shows a welcome window. There you pick the shortcut,
 - Only items that can be made again are ticked at the start. Everything else is under "Look first".
 - A cache is locked while its app or tool uses it.
 - A worktree is offered only when it is merged, has no uncommitted files, and was not used for 12 hours. Files that Git ignores and that exist only there are named in a warning.
-- Settings, keys, mail, photo libraries and other app data are refused.
+- Settings, keys, mail, photo libraries and other app data are refused. Only an uninstall may move the settings and data of that one app.
+- An uninstall ticks only files named after the exact identifier of the app. Files that have a similar name are listed under "Look first" and stay unless you tick them. When the app itself cannot be moved, its files stay too.
 
 Headroom makes no network calls and sends nothing anywhere.
 
@@ -107,7 +111,7 @@ These numbers come from one M series MacBook Air with macOS 26.
 ## Limits
 
 - It lists only your own processes. Quitting other users' processes needs admin rights. The CPU tab counts their work in the macOS row.
-- It does not find leftovers of apps you removed.
+- It does not find leftovers of apps you already removed. An uninstall can miss files with another name, such as the Chrome profile in the folder "Google", and lists the private folders only with Full Disk Access.
 - Two copies within half a second count as one, or within two seconds while nobody uses the Mac, because macOS does not tell apps about a copy and Headroom has to look.
 - Pasting presses the key that is V on a US keyboard, so it does not work with layouts such as Dvorak.
 - It knows about a merge only after Git has fetched it.

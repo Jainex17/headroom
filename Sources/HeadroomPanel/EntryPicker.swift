@@ -4,12 +4,14 @@ import SwiftUI
 
 /// One line in the app launcher or the list for staying awake.
 struct Entry: Identifiable {
-    enum Icon { case symbol(String), app(String) }
+    enum Icon { case symbol(String), app(String), check(Bool) }
 
     let id: String
     var section: String?
     let title: String
     var detail: String?
+    /// Such as a size. Takes the place of the number at the end of the line.
+    var value: String?
     /// Other words that find it.
     var aliases: [String] = []
     /// A longer text that finds it too, after everything that fits by name.
@@ -35,6 +37,8 @@ class EntryModel: PickerModel {
     var prompt: String { "" }
     /// Shown when nothing fits.
     var emptyHint: String { "No match" }
+    /// What ⌘↩ does with the whole list.
+    var commit: (title: String, action: @MainActor () -> Void)? { nil }
     func entries(for search: String) -> [Entry] { [] }
     func prepare() {}
     func reload() {}
@@ -60,6 +64,10 @@ class EntryModel: PickerModel {
     func run(_ index: Int) { if entries.indices.contains(index) { entries[index].run() } else { NSSound.beep() } }
 
     func press(_ key: KeyPress) -> Bool {
+        if key.isReturn, key.flags == .command, let commit {
+            commit.action()
+            return true
+        }
         if let number = key.number {
             run(number - 1)
             return true
@@ -86,9 +94,16 @@ struct EntryPicker: View {
             if model.entries.isEmpty { Text(model.emptyHint).foregroundStyle(Color.softInk) } else { list }
         } footer: {
             if let current = model.current {
-                KeyHint(keys: "↩", text: current.verb)
+                if !current.verb.isEmpty { KeyHint(keys: "↩", text: current.verb) }
                 Spacer()
                 if let verb = current.removeVerb { KeyHint(keys: "⌘⌫", text: verb) }
+                if let commit = model.commit {
+                    Button(action: commit.action) {
+                        HStack(spacing: 6) { Text("⌘↩").opacity(0.75); Text(commit.title) }
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.onAccent).padding(.horizontal, 10).frame(height: 24).background(Color.fill, in: .capsule)
+                    }
+                    .buttonStyle(PressStyle())
+                }
             }
         }
     }
@@ -122,13 +137,16 @@ struct EntryPicker: View {
                 switch entry.icon {
                 case .symbol(let name): IconTile(symbol: name)
                 case .app(let path): AppIcon(path: path)
+                case .check(let on):
+                    Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 16)).foregroundStyle(on ? AnyShapeStyle(Color.fill) : AnyShapeStyle(Color.softInk))
+                        .accessibilityLabel(on ? "Ticked" : "Not ticked")
                 }
             }
             .frame(width: 26, height: 26)
             Text(entry.title).lineLimit(1).truncationMode(.middle).layoutPriority(1)
             if let detail = entry.detail { Text(detail).font(.system(size: 11)).foregroundStyle(Color.softInk).lineLimit(1) }
             Spacer(minLength: 4)
-            if let number { Text("⌘\(number)").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.faintInk) }
+            if let value = entry.value { Text(value).foregroundStyle(Color.softInk).monospacedDigit() } else if let number { Text("⌘\(number)").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.faintInk) }
         }
         .padding(.horizontal, 8)
         .frame(height: 36)
